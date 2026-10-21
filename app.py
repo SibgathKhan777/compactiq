@@ -159,7 +159,7 @@ def _read_package_holdout_accuracy(path=TEMPORAL_HOLDOUT_FILE):
     run -- nothing to regress against) or the split can't be found."""
     if not os.path.exists(path):
         return None
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         saved = json.load(f)
     from eval_temporal_holdout import package_holdout_split_label
     label = package_holdout_split_label()
@@ -211,7 +211,7 @@ def gated_retrain_chat_model():
             new_model.save(PYCOMPAT_MODEL_DIR)
             chat_model = new_model
 
-            with open(TEMPORAL_HOLDOUT_FILE, "w") as f:
+            with open(TEMPORAL_HOLDOUT_FILE, "w", encoding="utf-8") as f:
                 json.dump({"splits": candidate_splits}, f, indent=2)
 
             return True
@@ -326,7 +326,7 @@ def get_stats():
     # used to always show "--" here even though the model has real numbers.
     model_metrics = {}
     if os.path.exists(PYCOMPAT_CONFIG_FILE):
-        with open(PYCOMPAT_CONFIG_FILE, "r") as f:
+        with open(PYCOMPAT_CONFIG_FILE, "r", encoding="utf-8") as f:
             config = json.load(f)
         metadata = config.get("metadata", {})
         model_metrics = metadata.get("metrics", {})
@@ -337,7 +337,7 @@ def get_stats():
         if "feature_importances" in metadata and "compatibility" in model_metrics:
             model_metrics["compatibility"]["feature_importances"] = metadata["feature_importances"]
     elif os.path.exists(METRICS_FILE):
-        with open(METRICS_FILE, "r") as f:
+        with open(METRICS_FILE, "r", encoding="utf-8") as f:
             model_metrics = json.load(f)
 
     # Overall stats
@@ -563,14 +563,11 @@ def chat():
         wants_docker_verify = data.get("docker_verify", False) or any(
             kw in lowered_message for kw in ("verify with docker", "docker verify", "really test", "actually test", "docker test")
         )
-        wants_use_llm = data.get("use_llm", False) or any(
-            kw in lowered_message for kw in ("use llm", "ask llm", "llm opinion", "second opinion")
-        )
         try:
             comparison = compare_local_vs_deploy(
                 message, python_version, local_platform_for_check,
                 deploy_platform=deploy_platform, model=chat_model, live=live,
-                docker_verify=wants_docker_verify, use_llm=wants_use_llm,
+                docker_verify=wants_docker_verify, use_llm=data.get("use_llm"),
             )
         except Exception as e:
             return jsonify({"error": str(e)}), 500
@@ -585,13 +582,10 @@ def chat():
             "parsed_pins_found": True, "suggested_stack": stack_label,
         })
 
-    wants_use_llm = data.get("use_llm", False) or any(
-        kw in lowered_message for kw in ("use llm", "ask llm", "llm opinion", "second opinion")
-    )
     try:
         result = validate_install_code(
             message, python_version=python_version, platform=platform_key,
-            model=chat_model, live=live, use_llm=wants_use_llm,
+            model=chat_model, live=live, use_llm=data.get("use_llm"),
         )
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -617,10 +611,9 @@ def deploy_check_route():
         failures no metadata check can see -- e.g. a package with a
         platform-universal wheel that transitively depends on something
         OS-locked. Slow (5-15s per package); off by default.
-    use_llm: when true, consults an LLM for any deploy-side package outside
-        the trained catalog -- labeled, unverified second opinion, and
-        automatically forces real Docker verification for that package too;
-        needs GROQ_API_KEY set. Off by default.
+    use_llm: optional override. Automatic by default: any deploy-side package the
+        ML model is unsure about gets a labeled, unverified LLM second opinion
+        and real Docker verification, if GROQ_API_KEY is set. false disables it.
 
     Response:
         { "safe_to_deploy": bool, "regressions": [...], "local": {...}, "deploy": {...} }
@@ -642,7 +635,7 @@ def deploy_check_route():
             model=chat_model,
             live=data.get("live", True),
             docker_verify=data.get("docker_verify", False),
-            use_llm=data.get("use_llm", False),
+            use_llm=data.get("use_llm"),
         )
         return jsonify(result)
     except Exception as e:

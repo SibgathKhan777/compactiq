@@ -52,7 +52,7 @@ class CompatibilityPredictor:
         if os.path.exists(ERROR_MODEL_FILE):
             self.error_model = joblib.load(ERROR_MODEL_FILE)
         if os.path.exists(CONFIG_FILE):
-            with open(CONFIG_FILE, "r") as f:
+            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
                 config = json.load(f)
             self.mappings = config.get("mappings")
         if self.compat_model is None or self.mappings is None:
@@ -64,7 +64,7 @@ class CompatibilityPredictor:
     def _load_data(self):
         """Load raw data for recommendation lookups."""
         if os.path.exists(DATA_FILE):
-            with open(DATA_FILE, "r") as f:
+            with open(DATA_FILE, "r", encoding="utf-8") as f:
                 self.data = json.load(f)
 
     def _build_features(self, package, version, python_version, platform):

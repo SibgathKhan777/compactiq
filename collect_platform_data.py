@@ -184,7 +184,7 @@ def main():
 
     output = json.dumps(results, indent=2)
     if args.out:
-        with open(args.out, "w") as f:
+        with open(args.out, "w", encoding="utf-8") as f:
             f.write(output)
         print(f"Wrote {len(results)} record(s) to {args.out}", file=sys.stderr)
     else:

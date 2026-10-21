@@ -111,12 +111,12 @@ _ERROR_TYPE_TO_FLAGS = {
 def _load_reputation():
     if not os.path.exists(REPUTATION_FILE):
         return {}
-    with open(REPUTATION_FILE) as f:
+    with open(REPUTATION_FILE, encoding="utf-8") as f:
         return json.load(f)
 
 
 def _save_reputation(reputation):
-    with open(REPUTATION_FILE, "w") as f:
+    with open(REPUTATION_FILE, "w", encoding="utf-8") as f:
         json.dump(reputation, f, indent=2)
 
 
@@ -267,7 +267,7 @@ def promote(dry_run=False, data_file=DATA_FILE, observations_file=OBSERVATIONS_F
         shutil.copy2(data_file, backup_path)
         log(f"Backed up {data_file} -> {backup_path}")
 
-    with open(data_file, "r") as f:
+    with open(data_file, "r", encoding="utf-8") as f:
         data = json.load(f)
 
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%S")
@@ -289,7 +289,7 @@ def promote(dry_run=False, data_file=DATA_FILE, observations_file=OBSERVATIONS_F
         promoted_ids.add(r["id"])
         reputation[r["device_id_hash"]] = reputation.get(r["device_id_hash"], 0) + REPUTATION_INCREMENT_ON_PROMOTE
 
-    with open(data_file, "w") as f:
+    with open(data_file, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
     log(f"Appended {len(promoted_ids)} row(s) to {data_file} ({len(data)} total rows now).")
 

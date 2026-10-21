@@ -17,16 +17,18 @@ truth via docker_verify.py: it actually runs `pip install` + `import` in a
 container for anything that looks clean, opt-in because each container run costs
 5-15+ seconds.
 
-Pass use_llm=True to also consult an LLM (llm_fallback.py, via Groq) for
-packages outside the trained catalog (is_known_package=False) -- exactly the
-case where pycompat_model.py's own prediction is documented as "an
-extrapolation, not a real signal." The LLM's opinion is surfaced labeled and
-UNVERIFIED, never as fact (it can hallucinate a package's existence just as
-easily as the classifier can guess wrong), and enabling it automatically
-forces real Docker verification for that specific package regardless of the
-docker_verify flag -- an unknown-to-ML package is exactly the case that most
-needs real ground truth, LLM opinion or not. No-ops safely (available=False)
-if GROQ_API_KEY isn't set.
+When the ML model is NOT SURE about a package -- it's outside the trained
+catalog (is_known_package=False; pycompat_model.py documents its prediction
+there as "an extrapolation, not a real signal") or the compatibility
+prediction is torn (confidence below LOW_CONFIDENCE) -- an LLM
+(llm_fallback.py, via Groq) is consulted AUTOMATICALLY, with no flag or UI
+toggle, as long as GROQ_API_KEY is configured; without a key it's silently
+skipped. Callers can still pass use_llm=True/False to force it on or off. The
+LLM's opinion is surfaced labeled and UNVERIFIED, never as fact (it can
+hallucinate a package's existence just as easily as the classifier can guess
+wrong), and an unsure package also gets real Docker verification regardless of
+the docker_verify flag -- it's exactly the case that most needs real ground
+truth, LLM opinion or not.
 """
 
 import re
@@ -38,7 +40,7 @@ import live_verify
 from dependency_conflicts import check_batch
 from explain import explain_package_result, suggest_correction
 from docker_verify import docker_verify_install
-from llm_fallback import ask_llm_about_package
+from llm_fallback import ask_llm_about_package, llm_available
 
 PIN_RE = re.compile(r"([A-Za-z0-9_.\-]+)\s*==\s*([A-Za-z0-9_.\-]+)")
 
@@ -46,6 +48,27 @@ PIN_RE = re.compile(r"([A-Za-z0-9_.\-]+)\s*==\s*([A-Za-z0-9_.\-]+)")
 def parse_pip_install(code):
     """Extract (package, version) pins from a `pip install ...` line or block."""
     return PIN_RE.findall(code)
+
+
+# Below this a binary compatible/incompatible prediction is close to a coin flip.
+LOW_CONFIDENCE = 0.7
+
+
+def _ml_unsure_reason(ml_result):
+    """
+    None if the model's prediction can be taken at face value, else a short
+    phrase for WHY it can't (used to word the LLM prompt). Deliberately does NOT
+    count an unknown *platform*: that is true of every non-Mac target, so it
+    would send every package on every Windows/ARM check to the LLM, and an LLM
+    has nothing useful to say about wheel availability anyway -- the live PyPI
+    check is the real signal there.
+    """
+    if ml_result.get("is_known_package") is False:
+        return "is NOT in its training catalog (never seen before)"
+    confidence = ml_result.get("confidence")
+    if confidence is not None and confidence < LOW_CONFIDENCE:
+        return f"got a very uncertain prediction from its classifier (only {confidence:.0%} confident)"
+    return None
 
 
 def _evaluate_pins(pins_dict, python_version, platform, model, live, docker_verify=False, use_llm=False):
@@ -64,11 +87,12 @@ def _evaluate_pins(pins_dict, python_version, platform, model, live, docker_veri
         Only runs for packages that pass the cheap metadata check first, to
         keep the (slow, 5-15s/container) Docker calls bounded.
 
-    use_llm: when True, consults an LLM for any package outside the trained
-        catalog (see llm_fallback.py). Its opinion is folded into the
-        explanation labeled as unverified, and -- regardless of the
-        docker_verify flag -- forces a real Docker verification for that
-        package too, since an unknown-to-ML package is exactly the case that
+    use_llm: a plain bool here (validate_install_code resolves its own
+        auto/None default before calling). When True, any package the model is
+        unsure about (see _ml_unsure_reason) gets an LLM opinion from
+        llm_fallback.py, folded into the explanation labeled as unverified,
+        and -- regardless of the docker_verify flag -- a real Docker
+        verification too, since an unsure package is exactly the case that
         most needs real ground truth.
     """
     if live:
@@ -98,8 +122,9 @@ def _evaluate_pins(pins_dict, python_version, platform, model, live, docker_veri
 
         llm_result = None
         force_docker_for_unknown = False
-        if use_llm and ml_result.get("is_known_package") is False:
-            llm_result = ask_llm_about_package(pkg, version, python_version, platform)
+        unsure_reason = _ml_unsure_reason(ml_result) if use_llm else None
+        if unsure_reason:
+            llm_result = ask_llm_about_package(pkg, version, python_version, platform, ml_note=unsure_reason)
             force_docker_for_unknown = True
             if llm_result.get("available"):
                 llm_label = (llm_result["verdict"] or "unknown").upper()
@@ -241,7 +266,7 @@ def _evaluate_pins(pins_dict, python_version, platform, model, live, docker_veri
 
 
 def validate_install_code(code, python_version="3.12", platform="darwin_x86_64", model=None, live=True,
-                           max_passes=3, docker_verify=False, use_llm=False):
+                           max_passes=3, docker_verify=False, use_llm=None):
     """
     Args:
         code: raw text containing one or more `package==version` pins
@@ -264,11 +289,13 @@ def validate_install_code(code, python_version="3.12", platform="darwin_x86_64",
               linux_x86_64/linux_aarch64 targets and requires a running Docker
               daemon; slow (5-15s per container) and OFF by default -- opt in
               when you want real ground truth, not just PyPI metadata.
-        use_llm: when True, consults an LLM (llm_fallback.py) for any package
-              outside the trained catalog -- surfaced labeled as an unverified
-              second opinion, never as fact -- and forces real Docker
-              verification for that package regardless of docker_verify.
-              No-ops safely if GROQ_API_KEY isn't set.
+        use_llm: None (default) = automatic: consult an LLM (llm_fallback.py)
+              for any package the ML model is unsure about, but only if
+              GROQ_API_KEY is configured -- otherwise it's skipped silently.
+              True forces it on (and reports "unavailable" if there's no key),
+              False forces it off. The opinion is surfaced labeled as an
+              unverified second opinion, never as fact, and an unsure package
+              also gets real Docker verification regardless of docker_verify.
 
     Returns a dict matching the shape of the middleware repo's
     /api/validate-llm-code response: original code, corrected code, an overall
@@ -286,8 +313,10 @@ def validate_install_code(code, python_version="3.12", platform="darwin_x86_64",
     # nothing" -- e.g. the Docker daemon/binary isn't present on this host at all.
     # Without this, checking "verify with Docker" in the UI and getting a normal
     # result back looks identical whether or not any container ever actually ran.
+    llm_enabled = llm_available() if use_llm is None else bool(use_llm)
+
     docker_verify_available = None
-    if docker_verify or use_llm:
+    if docker_verify or llm_enabled:
         from docker_verify import docker_available
         docker_verify_available = docker_available()
 
@@ -298,7 +327,7 @@ def validate_install_code(code, python_version="3.12", platform="darwin_x86_64",
             "explanation": "No `package==version` pins found to validate.",
             "docker_verify_requested": docker_verify,
             "docker_verify_available": docker_verify_available,
-            "use_llm": use_llm,
+            "use_llm": llm_enabled,
         }
 
     original_pins = {pkg: ver for pkg, ver in pins}
@@ -318,7 +347,7 @@ def validate_install_code(code, python_version="3.12", platform="darwin_x86_64",
     passes_run = 0
     for passes_run in range(1, max_passes + 1):
         per_package, conflict_report, next_pins, any_change, marker_exclusions, package_renames = _evaluate_pins(
-            current_pins, python_version, platform, model, live, docker_verify=docker_verify, use_llm=use_llm
+            current_pins, python_version, platform, model, live, docker_verify=docker_verify, use_llm=llm_enabled
         )
         all_marker_exclusions.update(marker_exclusions)
         all_package_renames.update(package_renames)
@@ -443,7 +472,7 @@ def validate_install_code(code, python_version="3.12", platform="darwin_x86_64",
         "fully_resolved": fully_resolved,
         "docker_verify_requested": docker_verify,
         "docker_verify_available": docker_verify_available,
-        "use_llm": use_llm,
+        "use_llm": llm_enabled,
     }
     if not fully_resolved:
         if passes_run >= max_passes:

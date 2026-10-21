@@ -186,7 +186,7 @@ def run_all_splits(data_path="data.json", verbose=True):
     """
     _print = print if verbose else (lambda *a, **k: None)
 
-    with open(data_path) as f:
+    with open(data_path, encoding="utf-8") as f:
         raw_data = json.load(f)
 
     if verbose:
@@ -218,7 +218,7 @@ def main():
     data_path = sys.argv[1] if len(sys.argv) > 1 else "data.json"
     results = run_all_splits(data_path)
 
-    with open("model_metrics_temporal_holdout.json", "w") as f:
+    with open("model_metrics_temporal_holdout.json", "w", encoding="utf-8") as f:
         json.dump({"splits": results}, f, indent=2)
     print("Saved model_metrics_temporal_holdout.json")
 

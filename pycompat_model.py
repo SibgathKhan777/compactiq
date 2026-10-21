@@ -53,7 +53,7 @@ class PyCompatModel:
         from sklearn.metrics import accuracy_score, f1_score, classification_report
 
         # Load data
-        with open(data_path, "r") as f:
+        with open(data_path, "r", encoding="utf-8") as f:
             raw_data = json.load(f)
 
         df = pd.DataFrame(raw_data)
@@ -356,7 +356,7 @@ class PyCompatModel:
             "metadata": self.metadata,
             "package_versions": self.package_versions,
         }
-        with open(os.path.join(path, "config.json"), "w") as f:
+        with open(os.path.join(path, "config.json"), "w", encoding="utf-8") as f:
             json.dump(config, f, indent=2)
 
         # Generate model card
@@ -378,7 +378,7 @@ class PyCompatModel:
         """
         instance = cls()
 
-        with open(os.path.join(path, "config.json"), "r") as f:
+        with open(os.path.join(path, "config.json"), "r", encoding="utf-8") as f:
             config = json.load(f)
 
         instance.mappings = config["mappings"]
@@ -490,7 +490,7 @@ model = PyCompatModel.train_from_data("data.json")
 model.save("./model")
 ```
 """
-        with open(os.path.join(path, "README.md"), "w") as f:
+        with open(os.path.join(path, "README.md"), "w", encoding="utf-8") as f:
             f.write(card)
 
     # ─── Hugging Face Hub ───────────────────────────────────────

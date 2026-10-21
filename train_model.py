@@ -178,7 +178,7 @@ def train_all():
         "feature_columns": feature_cols,
     }
 
-    with open(METRICS_FILE, "w") as f:
+    with open(METRICS_FILE, "w", encoding="utf-8") as f:
         json.dump(all_metrics, f, indent=2, default=str)
     print(f"Saved metrics to {METRICS_FILE}")
 

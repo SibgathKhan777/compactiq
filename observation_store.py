@@ -116,7 +116,7 @@ def normalize_observation(payload):
 
 
 def append_observation(record, path=OBSERVATIONS_FILE):
-    with open(path, "a") as f:
+    with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(record) + "\n")
 
 
@@ -126,7 +126,7 @@ def read_observations(path=OBSERVATIONS_FILE):
     if not os.path.exists(path):
         return []
     records = []
-    with open(path, "r") as f:
+    with open(path, "r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if line:
@@ -142,7 +142,7 @@ def rewrite_observations(records, path=OBSERVATIONS_FILE):
     (promote_observations.py is meant to be run as an offline batch job, not
     called concurrently with itself or while /api/observations is mid-append)."""
     tmp_path = path + ".tmp"
-    with open(tmp_path, "w") as f:
+    with open(tmp_path, "w", encoding="utf-8") as f:
         for r in records:
             f.write(json.dumps(r) + "\n")
     os.replace(tmp_path, path)

@@ -24,7 +24,7 @@ def parse_version(version_str):
 
 def load_and_preprocess(data_file=DATA_FILE):
     """Load raw JSON data and perform feature engineering."""
-    with open(data_file, "r") as f:
+    with open(data_file, "r", encoding="utf-8") as f:
         raw_data = json.load(f)
 
     df = pd.DataFrame(raw_data)

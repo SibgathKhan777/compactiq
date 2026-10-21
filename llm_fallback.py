@@ -13,10 +13,9 @@ NEVER as a fact, and it does not replace or block live PyPI / Docker checks --
 if anything, an unknown-to-ML package is exactly the case that most needs the
 real ground truth those checks provide, LLM opinion or not.
 
-Off by default (GROQ_API_KEY unset -> every call here is a no-op returning
-"unavailable"), consistent with docker_verify's existing opt-in pattern:
-nothing about compactiq's default behavior should depend on an external API
-key or network call being present.
+Inert without a key (GROQ_API_KEY unset -> validate.py never calls this, and
+any direct call returns "unavailable"): nothing about compactiq's behavior
+should depend on an external API key or network call being present.
 
 No extra dependency: uses urllib.request like live_verify.py, not `requests`
 (never a declared dependency in this repo).
@@ -37,7 +36,7 @@ def _load_dotenv(path=None):
     path = path or os.path.join(os.path.dirname(__file__), ".env")
     if not os.path.exists(path):
         return
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line or line.startswith("#") or "=" not in line:
@@ -53,7 +52,10 @@ def llm_available():
     return bool(os.environ.get("GROQ_API_KEY"))
 
 
-def ask_llm_about_package(package, version, python_version, platform_key, timeout=12):
+UNKNOWN_PACKAGE_NOTE = "is NOT in its training catalog (never seen before)"
+
+
+def ask_llm_about_package(package, version, python_version, platform_key, timeout=12, ml_note=UNKNOWN_PACKAGE_NOTE):
     """
     Returns a dict:
         { "available": bool,       -- was a real call made (API key present, no transport error)
@@ -71,7 +73,7 @@ def ask_llm_about_package(package, version, python_version, platform_key, timeou
 
     prompt = (
         f"A Python dependency checker found the package \"{package}\" version \"{version}\" "
-        f"is NOT in its training catalog (never seen before). It needs a quick second opinion "
+        f"{ml_note}. It needs a quick second opinion "
         f"before deciding whether to trust an install of this on platform \"{platform_key}\" "
         f"with Python {python_version}.\n\n"
         f"Answer in exactly this format:\n"

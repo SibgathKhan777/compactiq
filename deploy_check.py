@@ -51,7 +51,7 @@ def _is_installable(live_result):
 
 
 def compare_local_vs_deploy(code, python_version, local_platform, deploy_platform="linux_x86_64",
-                             deploy_python_version=None, model=None, live=True, docker_verify=False, use_llm=False):
+                             deploy_python_version=None, model=None, live=True, docker_verify=False, use_llm=None):
     """
     Args:
         code: pip install code that's known to work locally
@@ -70,10 +70,10 @@ def compare_local_vs_deploy(code, python_version, local_platform, deploy_platfor
             caller has already told us works). Catches failures no metadata check can see
             -- e.g. a package with a platform-universal wheel that transitively depends
             on something OS-locked. Slow (5-15s per package) and off by default.
-        use_llm: when True, consults an LLM for any package outside the trained
-            catalog on the DEPLOY side, surfaced as a labeled, unverified second
-            opinion -- and forces real Docker verification for that package too,
-            regardless of docker_verify. No-ops safely if GROQ_API_KEY isn't set.
+        use_llm: None (default) = automatic: on the DEPLOY side, any package the ML
+            model is unsure about gets a labeled, unverified LLM second opinion and
+            real Docker verification, if GROQ_API_KEY is configured (silently skipped
+            otherwise). True/False force it on/off.
 
     Returns:
         {

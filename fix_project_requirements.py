@@ -108,7 +108,7 @@ def find_requirements_files(project_dir, pattern="requirements*.txt", max_depth=
 
 def fix_project(project_dir, python_version="3.12", deploy_platform="linux_x86_64",
                  pattern="requirements*.txt", model=None, live=True, docker_verify=False,
-                 use_llm=False, apply=False, log=None):
+                 use_llm=None, apply=False, log=None):
     """
     Returns a list of per-file result dicts:
         { "file", "skipped", "reason" }  -- if no recognizable pins found, or
@@ -122,7 +122,7 @@ def fix_project(project_dir, python_version="3.12", deploy_platform="linux_x86_6
     results = []
     for path in files:
         log(f"Checking {path} ...")
-        with open(path, "r") as f:
+        with open(path, "r", encoding="utf-8") as f:
             original_content = f.read()
 
         pins = parse_pip_install(original_content)
@@ -139,9 +139,9 @@ def fix_project(project_dir, python_version="3.12", deploy_platform="linux_x86_6
         applied = False
         if apply and changed:
             backup_path = path + ".bak"
-            with open(backup_path, "w") as f:
+            with open(backup_path, "w", encoding="utf-8") as f:
                 f.write(original_content)
-            with open(path, "w") as f:
+            with open(path, "w", encoding="utf-8") as f:
                 f.write(result["corrected_code"])
             applied = True
             log(f"  -> applied, backup saved to {backup_path}")
@@ -222,10 +222,10 @@ if __name__ == "__main__":
                      help="Target platform_key (default linux_x86_64 -- standard AWS EC2/most cloud targets)")
     ap.add_argument("--pattern", default="requirements*.txt", help="Filename glob to match (default: requirements*.txt)")
     ap.add_argument("--docker-verify", action="store_true", help="Also run real Docker install tests (slow, needs Docker running)")
-    ap.add_argument("--use-llm", action="store_true",
-                     help="Consult an LLM (via Groq, needs GROQ_API_KEY set) for any package outside the "
-                          "trained catalog -- labeled, unverified second opinion, and automatically forces "
-                          "real Docker verification for that package too")
+    ap.add_argument("--no-llm", action="store_true",
+                     help="Never consult the LLM. By default, packages the ML model is unsure about get a "
+                          "labeled, unverified LLM second opinion plus real Docker verification, "
+                          "automatically, whenever GROQ_API_KEY is configured")
     ap.add_argument("--no-live", action="store_true", help="Skip live PyPI checks (ML-only, faster, less accurate)")
     ap.add_argument("--apply", action="store_true", help="Actually write fixes to disk (default: dry run only)")
     ap.add_argument("--json", action="store_true", help="Print machine-readable JSON instead of the summary")
@@ -245,7 +245,7 @@ if __name__ == "__main__":
         pattern=args.pattern,
         live=not args.no_live,
         docker_verify=args.docker_verify,
-        use_llm=args.use_llm,
+        use_llm=False if args.no_llm else None,
         apply=args.apply,
         log=log,
     )

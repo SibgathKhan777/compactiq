@@ -8,6 +8,85 @@ If a package is incompatible, the model predicts the exact **Error Type** (e.g.,
 
 ---
 
+## 🪟 Run the demo on Windows
+
+**What you need**
+| Requirement | Needed for | Notes |
+|---|---|---|
+| **Python 3.10 – 3.13** | everything | Install from <https://www.python.org/downloads/> and tick **"Add python.exe to PATH"**. Python 3.14+ will not work yet. |
+| **Git** (optional) | checking a GitHub repo by link | <https://git-scm.com/download/win> – without it you can still check a folder on your disk |
+| **Docker Desktop** (optional) | the "verify with real Docker installs" option | Must be running, in *Linux containers* mode. First run downloads an image (about a minute). |
+| **Groq API key** (optional) | the "ask an LLM about unknown packages" option | Free at <https://console.groq.com>. Use your own key. |
+
+### 1. One-time setup
+Unzip the folder, open **Command Prompt** (or PowerShell) inside it, and run:
+```bat
+setup_windows.bat
+```
+That creates a virtual environment and installs the dependencies. Manual equivalent:
+```bat
+python -m venv venv
+venv\Scripts\activate.bat
+pip install -r requirements.txt
+```
+
+### 2. Option A – Web dashboard
+```bat
+run_dashboard.bat
+```
+Wait about 15 seconds until you see `Running on http://127.0.0.1:5050`, then open **http://localhost:5050**.
+Tabs: **Predict**, **Recommend**, **Analytics**, **Packages**, **Deploy Check**, plus the chat-style *Dependency Assistant*.
+
+Try this in **Deploy Check** (the box is pre-filled): local machine *Windows*, deploy target *AWS EC2*, click **Check Deploy Compatibility**. `pywin32` gets flagged as Windows-only and fixed with a platform marker.
+
+Try this in the **Dependency Assistant**: paste `pip install torch==2.8.0 torchvision==0.17.0`, or just describe a project, e.g. `I am building a web scraper`.
+
+### 3. Option B – Interactive command line
+```bat
+run_cli.bat
+```
+It shows your system, then asks for a project. Give it a folder on your disk, or a GitHub repo (needs Git):
+```
+Project path or GitHub repo: SibgathKhan777/nomeshops-sample
+```
+That repo is a ready-made demo: a stale `numpy` pin and `psycopg2` get fixed, and a typo'd package (`reqests`) is reported as unfixable instead of being guessed at.
+It is a dry run first – nothing is written unless you answer `y` to the apply question (and every changed file gets a `.bak` backup).
+
+### 4. Option C – One command, no questions
+```bat
+venv\Scripts\activate.bat
+python fix_project_requirements.py C:\path\to\your\project --deploy-target linux_x86_64
+python fix_project_requirements.py C:\path\to\your\project --deploy-target linux_x86_64 --apply
+python fix_project_requirements.py SibgathKhan777/nomeshops-sample --deploy-target linux_x86_64
+```
+Useful flags: `--docker-verify` (real container installs, for every package), `--no-llm` (never ask the LLM), `--deploy-target linux_aarch64 | win_amd64`, `--pattern "requirements-dev.txt"`, `--json`.
+It only changes exact `package==version` pins; ranges like `>=` are left alone on purpose.
+
+### 5. Optional – automatic LLM second opinion
+There is no button for it. When the ML model is **not sure** about a package (it has never seen it, or its prediction is close to a coin flip), CompactIQ asks an LLM and shows the answer labelled *unverified*, and also runs a real Docker install for that package if Docker is available. This only happens if you add a key:
+```bat
+copy .env.example .env
+notepad .env
+```
+Paste your key after `GROQ_API_KEY=` and save. Without a key this step is skipped silently. Never share your `.env`.
+
+### 6. Optional – standalone REST API (no UI)
+```bat
+venv\Scripts\activate.bat
+python api_server.py --port 8080
+curl http://localhost:8080/api/health
+```
+
+### Troubleshooting
+- **`python` is not recognized** – reinstall Python with *Add to PATH* ticked, or use `py -3` instead of `python`.
+- **PowerShell blocks `activate`** – use Command Prompt, or run the `.bat` files, which avoid activation.
+- **Port 5050 already in use** – close the other window running the dashboard, or find the process: `netstat -ano | findstr 5050`.
+- **`pip install` fails** – check `python --version` is 3.10–3.13.
+- **Garbled symbols in the console** – harmless; the `.bat` files already set `PYTHONUTF8=1`.
+- **Docker option shows a warning** – Docker Desktop is not running, or is in Windows-containers mode; switch to Linux containers.
+
+---
+
 ## 🚀 Features
 - **Binary Compatibility Model (Random Forest)**: 97.1% accuracy.
 - **Error Type Classifier (Gradient Boosting)**: 98.4% accuracy.
