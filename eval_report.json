@@ -1,0 +1,1036 @@
+{
+  "dataset": {
+    "file": "data.json",
+    "sha256": "a9a232fd1d55cb9ca17d30b077da7e25d3dab602b18ee696767eb5d1c7faf6a8",
+    "rows": 5504,
+    "packages": 198,
+    "compatible": 4480,
+    "incompatible": 1024,
+    "error_type_counts": {
+      "none": 4480,
+      "import_error": 417,
+      "abi_mismatch": 356,
+      "no_wheel": 227,
+      "build_error": 19,
+      "timeout": 5
+    },
+    "platform_counts": {
+      "darwin_x86_64": 5484,
+      "linux_x86_64": 20
+    },
+    "none_exactly_equals_compatible": true
+  },
+  "method": {
+    "random_state": 42,
+    "holdout_fraction": 0.2,
+    "compatibility_model": {
+      "type": "RandomForestClassifier",
+      "n_estimators": 200,
+      "max_depth": null,
+      "min_samples_split": 5,
+      "min_samples_leaf": 1,
+      "class_weight": "balanced"
+    },
+    "error_type_model": {
+      "type": "GradientBoostingClassifier",
+      "n_estimators": 150,
+      "max_depth": 8,
+      "learning_rate": 0.1,
+      "min_samples_split": 5
+    },
+    "baselines": {
+      "always_compatible": "predicts 'compatible' for every test row",
+      "majority_error_type": "predicts the most common error type in that split's training rows for every test row"
+    },
+    "shipped_model_check": {
+      "shipped_model_config_json": {
+        "compat_accuracy": 0.9709,
+        "error_type_accuracy": 0.9791
+      },
+      "random_split_here": {
+        "compat_accuracy": 0.9709,
+        "error_type_accuracy": 0.9791
+      }
+    }
+  },
+  "environment": {
+    "python": "3.13.5",
+    "scikit_learn": "1.6.1",
+    "numpy": "2.2.6",
+    "pandas": "2.2.3"
+  },
+  "splits": [
+    {
+      "split": "1. RANDOM ROW SPLIT (existing baseline, in-distribution)",
+      "train_size": 4403,
+      "test_size": 1101,
+      "compatibility": {
+        "accuracy": 0.9709,
+        "f1_score": 0.97,
+        "incompatible_class": {
+          "precision": 0.9943,
+          "recall": 0.8488,
+          "f1": 0.9158,
+          "support": 205,
+          "predicted": 175
+        },
+        "confusion_matrix": {
+          "labels": [
+            "incompatible",
+            "compatible"
+          ],
+          "rows": "true",
+          "cols": "predicted",
+          "matrix": [
+            [
+              174,
+              31
+            ],
+            [
+              1,
+              895
+            ]
+          ]
+        }
+      },
+      "error_type": {
+        "accuracy": 0.9791,
+        "f1_score": 0.9772,
+        "macro_f1": 0.9134,
+        "per_class": {
+          "abi_mismatch": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 61,
+            "predicted": 61
+          },
+          "build_error": {
+            "precision": 0.6,
+            "recall": 1.0,
+            "f1": 0.75,
+            "support": 3,
+            "predicted": 5
+          },
+          "import_error": {
+            "precision": 0.9884,
+            "recall": 1.0,
+            "f1": 0.9942,
+            "support": 85,
+            "predicted": 86
+          },
+          "no_wheel": {
+            "precision": 0.9444,
+            "recall": 0.6182,
+            "f1": 0.7473,
+            "support": 55,
+            "predicted": 36
+          },
+          "none": {
+            "precision": 0.9803,
+            "recall": 0.9978,
+            "f1": 0.9889,
+            "support": 896,
+            "predicted": 912
+          },
+          "timeout": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1,
+            "predicted": 1
+          }
+        },
+        "confusion_matrix": {
+          "labels": [
+            "abi_mismatch",
+            "build_error",
+            "import_error",
+            "no_wheel",
+            "none",
+            "timeout"
+          ],
+          "rows": "true",
+          "cols": "predicted",
+          "matrix": [
+            [
+              61,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              3,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              85,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              2,
+              1,
+              34,
+              18,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              2,
+              894,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ]
+        }
+      },
+      "class_balance": {
+        "test_incompatible": 205,
+        "test_compatible": 896,
+        "test_incompatible_fraction": 0.1862
+      },
+      "baselines": {
+        "always_compatible": {
+          "accuracy": 0.8138,
+          "incompatible_class": {
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 205,
+            "predicted": 0
+          },
+          "confusion_matrix": {
+            "labels": [
+              "incompatible",
+              "compatible"
+            ],
+            "rows": "true",
+            "cols": "predicted",
+            "matrix": [
+              [
+                0,
+                205
+              ],
+              [
+                0,
+                896
+              ]
+            ]
+          }
+        },
+        "majority_error_type": {
+          "predicts": "none",
+          "accuracy": 0.8138,
+          "f1_score": 0.7303,
+          "macro_f1": 0.1496,
+          "per_class": {
+            "abi_mismatch": {
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 61,
+              "predicted": 0
+            },
+            "build_error": {
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 3,
+              "predicted": 0
+            },
+            "import_error": {
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 85,
+              "predicted": 0
+            },
+            "no_wheel": {
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 55,
+              "predicted": 0
+            },
+            "none": {
+              "precision": 0.8138,
+              "recall": 1.0,
+              "f1": 0.8973,
+              "support": 896,
+              "predicted": 1101
+            },
+            "timeout": {
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 1,
+              "predicted": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "split": "2. VERSION HOLDOUT (newest ~20% of versions per package)",
+      "train_size": 3920,
+      "test_size": 1584,
+      "compatibility": {
+        "accuracy": 0.9659,
+        "f1_score": 0.9651,
+        "incompatible_class": {
+          "precision": 0.9674,
+          "recall": 0.8558,
+          "f1": 0.9082,
+          "support": 312,
+          "predicted": 276
+        },
+        "confusion_matrix": {
+          "labels": [
+            "incompatible",
+            "compatible"
+          ],
+          "rows": "true",
+          "cols": "predicted",
+          "matrix": [
+            [
+              267,
+              45
+            ],
+            [
+              9,
+              1263
+            ]
+          ]
+        }
+      },
+      "error_type": {
+        "accuracy": 0.9577,
+        "f1_score": 0.955,
+        "macro_f1": 0.6858,
+        "per_class": {
+          "abi_mismatch": {
+            "precision": 0.9894,
+            "recall": 0.9208,
+            "f1": 0.9538,
+            "support": 101,
+            "predicted": 94
+          },
+          "build_error": {
+            "precision": 0.4286,
+            "recall": 0.75,
+            "f1": 0.5455,
+            "support": 8,
+            "predicted": 14
+          },
+          "import_error": {
+            "precision": 0.9211,
+            "recall": 1.0,
+            "f1": 0.9589,
+            "support": 105,
+            "predicted": 114
+          },
+          "no_wheel": {
+            "precision": 0.9608,
+            "recall": 0.5213,
+            "f1": 0.6759,
+            "support": 94,
+            "predicted": 51
+          },
+          "none": {
+            "precision": 0.9686,
+            "recall": 0.9937,
+            "f1": 0.981,
+            "support": 1272,
+            "predicted": 1305
+          },
+          "timeout": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 4,
+            "predicted": 6
+          }
+        },
+        "confusion_matrix": {
+          "labels": [
+            "abi_mismatch",
+            "build_error",
+            "import_error",
+            "no_wheel",
+            "none",
+            "timeout"
+          ],
+          "rows": "true",
+          "cols": "predicted",
+          "matrix": [
+            [
+              93,
+              0,
+              0,
+              2,
+              0,
+              6
+            ],
+            [
+              0,
+              6,
+              0,
+              0,
+              2,
+              0
+            ],
+            [
+              0,
+              0,
+              105,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              6,
+              49,
+              39,
+              0
+            ],
+            [
+              0,
+              8,
+              0,
+              0,
+              1264,
+              0
+            ],
+            [
+              1,
+              0,
+              3,
+              0,
+              0,
+              0
+            ]
+          ]
+        }
+      },
+      "class_balance": {
+        "test_incompatible": 312,
+        "test_compatible": 1272,
+        "test_incompatible_fraction": 0.197
+      },
+      "baselines": {
+        "always_compatible": {
+          "accuracy": 0.803,
+          "incompatible_class": {
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 312,
+            "predicted": 0
+          },
+          "confusion_matrix": {
+            "labels": [
+              "incompatible",
+              "compatible"
+            ],
+            "rows": "true",
+            "cols": "predicted",
+            "matrix": [
+              [
+                0,
+                312
+              ],
+              [
+                0,
+                1272
+              ]
+            ]
+          }
+        },
+        "majority_error_type": {
+          "predicts": "none",
+          "accuracy": 0.803,
+          "f1_score": 0.7153,
+          "macro_f1": 0.1485,
+          "per_class": {
+            "abi_mismatch": {
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 101,
+              "predicted": 0
+            },
+            "build_error": {
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 8,
+              "predicted": 0
+            },
+            "import_error": {
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 105,
+              "predicted": 0
+            },
+            "no_wheel": {
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 94,
+              "predicted": 0
+            },
+            "none": {
+              "precision": 0.803,
+              "recall": 1.0,
+              "f1": 0.8908,
+              "support": 1272,
+              "predicted": 1584
+            },
+            "timeout": {
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 4,
+              "predicted": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "split": "3. PACKAGE HOLDOUT (entire packages never seen in training)",
+      "train_size": 4378,
+      "test_size": 1126,
+      "compatibility": {
+        "accuracy": 0.8774,
+        "f1_score": 0.8491,
+        "incompatible_class": {
+          "precision": 0.275,
+          "recall": 0.0917,
+          "f1": 0.1375,
+          "support": 120,
+          "predicted": 40
+        },
+        "confusion_matrix": {
+          "labels": [
+            "incompatible",
+            "compatible"
+          ],
+          "rows": "true",
+          "cols": "predicted",
+          "matrix": [
+            [
+              11,
+              109
+            ],
+            [
+              29,
+              977
+            ]
+          ]
+        }
+      },
+      "error_type": {
+        "accuracy": 0.8615,
+        "f1_score": 0.8325,
+        "macro_f1": 0.211,
+        "per_class": {
+          "abi_mismatch": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 6,
+            "predicted": 28
+          },
+          "build_error": {
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 16,
+            "predicted": 0
+          },
+          "import_error": {
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 54,
+            "predicted": 0
+          },
+          "no_wheel": {
+            "precision": 0.2222,
+            "recall": 0.0909,
+            "f1": 0.129,
+            "support": 44,
+            "predicted": 18
+          },
+          "none": {
+            "precision": 0.8944,
+            "recall": 0.9602,
+            "f1": 0.9262,
+            "support": 1006,
+            "predicted": 1080
+          },
+          "timeout": {
+            "precision": null,
+            "recall": null,
+            "f1": null,
+            "support": 0,
+            "predicted": 0
+          }
+        },
+        "confusion_matrix": {
+          "labels": [
+            "abi_mismatch",
+            "build_error",
+            "import_error",
+            "no_wheel",
+            "none",
+            "timeout"
+          ],
+          "rows": "true",
+          "cols": "predicted",
+          "matrix": [
+            [
+              0,
+              0,
+              0,
+              0,
+              6,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              2,
+              14,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              54,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              4,
+              40,
+              0
+            ],
+            [
+              28,
+              0,
+              0,
+              12,
+              966,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          ]
+        }
+      },
+      "class_balance": {
+        "test_incompatible": 120,
+        "test_compatible": 1006,
+        "test_incompatible_fraction": 0.1066
+      },
+      "baselines": {
+        "always_compatible": {
+          "accuracy": 0.8934,
+          "incompatible_class": {
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 120,
+            "predicted": 0
+          },
+          "confusion_matrix": {
+            "labels": [
+              "incompatible",
+              "compatible"
+            ],
+            "rows": "true",
+            "cols": "predicted",
+            "matrix": [
+              [
+                0,
+                120
+              ],
+              [
+                0,
+                1006
+              ]
+            ]
+          }
+        },
+        "majority_error_type": {
+          "predicts": "none",
+          "accuracy": 0.8934,
+          "f1_score": 0.8431,
+          "macro_f1": 0.1887,
+          "per_class": {
+            "abi_mismatch": {
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 6,
+              "predicted": 0
+            },
+            "build_error": {
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 16,
+              "predicted": 0
+            },
+            "import_error": {
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 54,
+              "predicted": 0
+            },
+            "no_wheel": {
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 44,
+              "predicted": 0
+            },
+            "none": {
+              "precision": 0.8934,
+              "recall": 1.0,
+              "f1": 0.9437,
+              "support": 1006,
+              "predicted": 1126
+            },
+            "timeout": {
+              "precision": null,
+              "recall": null,
+              "f1": null,
+              "support": 0,
+              "predicted": 0
+            }
+          }
+        }
+      },
+      "error_analysis": {
+        "ranked_by": "compatibility classifier's max class probability, descending",
+        "n_wrong": 138,
+        "n_test": 1126,
+        "ties_at_cutoff_not_shown": 0,
+        "rows": [
+          {
+            "package": "pyyaml",
+            "version": "5.4",
+            "python_version": "3.11",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 1.0,
+            "true_error_type": "no_wheel",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "pyyaml",
+            "version": "5.4",
+            "python_version": "3.12",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 1.0,
+            "true_error_type": "no_wheel",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "pyyaml",
+            "version": "5.4.1",
+            "python_version": "3.10",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 1.0,
+            "true_error_type": "no_wheel",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "pyyaml",
+            "version": "5.4.1",
+            "python_version": "3.11",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 1.0,
+            "true_error_type": "no_wheel",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "pyyaml",
+            "version": "5.4.1",
+            "python_version": "3.12",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 1.0,
+            "true_error_type": "no_wheel",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "pyyaml",
+            "version": "6.0",
+            "python_version": "3.12",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 1.0,
+            "true_error_type": "no_wheel",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "secretstorage",
+            "version": "3.3.0",
+            "python_version": "3.11",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 0.9967,
+            "true_error_type": "abi_mismatch",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "pyyaml",
+            "version": "6.0.1",
+            "python_version": "3.11",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 0.9964,
+            "true_error_type": "build_error",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "pyyaml",
+            "version": "6.0.2",
+            "python_version": "3.12",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 0.996,
+            "true_error_type": "build_error",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "pyyaml",
+            "version": "6.0.3",
+            "python_version": "3.12",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 0.9941,
+            "true_error_type": "build_error",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "secretstorage",
+            "version": "3.3.0",
+            "python_version": "3.10",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 0.9923,
+            "true_error_type": "abi_mismatch",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "pyyaml",
+            "version": "5.4",
+            "python_version": "3.10",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 0.9921,
+            "true_error_type": "no_wheel",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "pyyaml",
+            "version": "6.0.2",
+            "python_version": "3.11",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 0.9921,
+            "true_error_type": "build_error",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "pyyaml",
+            "version": "6.0.3",
+            "python_version": "3.11",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 0.9901,
+            "true_error_type": "build_error",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "secretstorage",
+            "version": "3.3.0",
+            "python_version": "3.12",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 0.9887,
+            "true_error_type": "abi_mismatch",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "cryptography",
+            "version": "45.0.7",
+            "python_version": "3.11",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 0.984,
+            "true_error_type": "abi_mismatch",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "cryptography",
+            "version": "45.0.7",
+            "python_version": "3.12",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 0.979,
+            "true_error_type": "abi_mismatch",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "pyyaml",
+            "version": "6.0.1",
+            "python_version": "3.10",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 0.9779,
+            "true_error_type": "build_error",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "pytest-asyncio",
+            "version": "1.3.0",
+            "python_version": "3.9",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 0.9687,
+            "true_error_type": "no_wheel",
+            "predicted_error_type": "none"
+          },
+          {
+            "package": "psycopg2-binary",
+            "version": "2.9.5",
+            "python_version": "3.12",
+            "platform": "darwin_x86_64",
+            "true_label": "incompatible",
+            "predicted_label": "compatible",
+            "confidence": 0.94,
+            "true_error_type": "build_error",
+            "predicted_error_type": "none"
+          }
+        ]
+      },
+      "held_out_packages_sample": [
+        "async-timeout",
+        "bcrypt",
+        "beautifulsoup4",
+        "boto3",
+        "botocore",
+        "chardet",
+        "cryptography",
+        "frozenlist",
+        "google-cloud-storage",
+        "google-crc32c"
+      ],
+      "held_out_packages": [
+        "async-timeout",
+        "bcrypt",
+        "beautifulsoup4",
+        "boto3",
+        "botocore",
+        "chardet",
+        "cryptography",
+        "frozenlist",
+        "google-cloud-storage",
+        "google-crc32c",
+        "greenlet",
+        "hatchling",
+        "huggingface-hub",
+        "idna",
+        "itsdangerous",
+        "jinja2",
+        "jsonschema-specifications",
+        "kubernetes",
+        "multidict",
+        "paramiko",
+        "pathspec",
+        "pexpect",
+        "platformdirs",
+        "poetry-core",
+        "psutil",
+        "psycopg2-binary",
+        "ptyprocess",
+        "pytest",
+        "pytest-asyncio",
+        "pyyaml",
+        "regex",
+        "rsa",
+        "ruff",
+        "scikit-learn",
+        "secretstorage",
+        "smmap",
+        "soupsieve",
+        "tenacity",
+        "uvicorn",
+        "websockets"
+      ]
+    }
+  ]
+}
