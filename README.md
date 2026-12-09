@@ -139,6 +139,53 @@ python pycompat_model.py recommend ./model alembic 3.9
 
 ---
 
+## 🗄️ Oracle Database layer (optional)
+
+An optional [python-oracledb](https://python-oracledb.readthedocs.io) layer stores the dataset, the observations and an audit log of every prediction in Oracle, and runs the ranking and promotion logic as PL/SQL. **Nothing depends on it**: without the settings below, or while the database is unreachable, every endpoint falls back to the JSON files exactly as before.
+
+| File | Role |
+|---|---|
+| `schema.sql` | `PACKAGES` (the `data.json` rows, plus promoted ones), `PREDICTIONS` (log of every `/api/predict` answer), `OBSERVATIONS` (crowd reports), `DEVICE_REPUTATION` (the per-device score `promote_observations.py` keeps in JSON), with keys, constraints and indexes |
+| `db.py` | pooled connections, settings from `.env` (wallet supported), a 30 s circuit breaker so a dead database can't stall requests |
+| `load_oracle.py` | imports `data.json`, `observations.jsonl`, `reputation_store.json`; safe to re-run |
+| `plsql/most_incompatible_packages.sql` | worst packages per error type |
+| `plsql/promote_observations.sql` | the trust gates of `promote_observations.py` (platform, rate limit, PyPI existence, wheel/sdist conflict, reputation or agreement) as one transaction |
+| `json_fallback.py` | the same ranking computed from `data.json`, used when Oracle isn't available |
+
+**Setup**
+```bash
+pip install -r requirements-oracle.txt
+cp .env.example .env        # fill in ORACLE_USER, ORACLE_PASSWORD, ORACLE_DSN (+ ORACLE_WALLET_DIR for Autonomous DB)
+python db.py init           # creates the tables and procedures; safe to re-run
+python load_oracle.py       # loads data.json (and observations.jsonl / reputation_store.json if present)
+python db.py status         # connectivity check and row counts
+python api_server.py        # now logs predictions and serves the endpoints below from Oracle
+```
+
+**Endpoints it adds**
+- `GET /api/most-incompatible?error_type=&platform_key=&limit=` calls `most_incompatible_packages` (the response says `"source": "oracle"` or `"json"`).
+- `POST /api/observations/promote` runs promotion. **Admin only**: send the `ADMIN_TOKEN` environment variable's value in an `X-Admin-Token` header; with no `ADMIN_TOKEN` set the endpoint is disabled. Body `{"dry_run": true}` reports without writing.
+- `POST /api/observations` stores into `OBSERVATIONS` when Oracle is configured, and into `observations.jsonl` otherwise (or if Oracle fails), so a submission is never lost. After an outage, `python load_oracle.py` imports what landed in the JSONL.
+- `POST /api/predict` is unchanged for callers; each result is also inserted into `PREDICTIONS` (best effort: a database failure never affects the response).
+
+**Differences between the PL/SQL and `promote_observations.py`** (deliberate): agreement is counted per canonical package name, so `Requests` and `requests` corroborate each other; and a failure reported with error type `none` is stored as `unknown_error` rather than as a compatible row. PyPI is queried by `db.corroborate_observations()` (the database makes no network calls) before the procedure runs.
+
+**Tests**
+```bash
+pip install -r requirements-dev.txt
+pytest                                   # mocked, needs no database
+# against a throwaway real Oracle (DROPS AND RECREATES the tables in that schema):
+docker run -d -p 1521:1521 -e ORACLE_PASSWORD=sys_pw -e APP_USER=compactiq -e APP_USER_PASSWORD=app_pw gvenzl/oracle-free:slim-faststart
+ORACLE_TEST_USER=compactiq ORACLE_TEST_PASSWORD=app_pw ORACLE_TEST_DSN=localhost:1521/FREEPDB1 ORACLE_TEST_CONFIRM_RESET=yes pytest tests/test_oracle_integration.py
+```
+
+**Docker** (the image contains no secrets; pass them at run time)
+```bash
+docker build -t compactiq-api .
+docker run --rm -p 8080:8080 compactiq-api                                   # JSON fallback only
+docker run --rm -p 8080:8080 --env-file .env compactiq-api                   # with Oracle
+```
+
 ## 🌐 API Endpoints
 When the API is running, the following REST endpoints are available:
 
@@ -148,6 +195,7 @@ When the API is running, the following REST endpoints are available:
 - `POST /api/validate` — Validate (and auto-correct) a whole `pip install` line: ML prediction + live PyPI verification + joint dependency conflict checking across every package, with a risk score and explanation. See below.
 - `GET /api/info` — Fetch model metrics and accuracy stats.
 - `GET /api/packages` — Browse the list of supported pip packages.
+- `GET /api/most-incompatible` — Worst packages per error type (Oracle procedure, or `data.json` fallback). See the Oracle section.
 - `POST /api/observations` — Submit a real-world install result; `POST /api/observations/promote` promotes corroborated ones (admin token).
 
 ### `POST /api/validate`

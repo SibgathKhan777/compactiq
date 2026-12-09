@@ -14,14 +14,23 @@ Use from any project:
         "python_version": "3.12", "platform": "darwin_x86_64"
     })
     print(r.json())
+
+Optional Oracle layer (see db.py): when ORACLE_USER / ORACLE_PASSWORD / ORACLE_DSN are set,
+every /api/predict answer is logged to PREDICTIONS, observations are stored in OBSERVATIONS,
+and /api/most-incompatible + /api/observations/promote run the PL/SQL procedures. Without
+them, or while Oracle is unreachable, everything falls back to the JSON files exactly as before.
 """
 
 import os
 import sys
 import json
+import hmac
 import argparse
 from flask import Flask, request, jsonify
 from flask_cors import CORS
+import db
+import json_fallback
+import promote_observations as json_promotion
 from pycompat_model import PyCompatModel
 from validate import validate_install_code
 from deploy_check import compare_local_vs_deploy
@@ -31,6 +40,15 @@ app = Flask(__name__)
 CORS(app)
 
 model = None
+
+
+def init_model(path=None):
+    """Load the model into the module global. main() calls it, and so does wsgi.py, because a
+    WSGI server imports this module without ever running main()."""
+    global model
+    path = path or os.environ.get("COMPACTIQ_MODEL_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "model")
+    model = PyCompatModel.load(path)
+    return model
 
 
 @app.route("/api/predict", methods=["POST"])
@@ -57,6 +75,12 @@ def predict():
         data["package"], data["version"],
         data["python_version"], data.get("platform", "darwin_x86_64")
     )
+    # Audit log. Best effort: a no-op without Oracle, and it must never fail the request
+    # (db.log_prediction already swallows errors; the guard is defence in depth).
+    try:
+        db.log_prediction(result, model_version=getattr(model, "MODEL_VERSION", None))
+    except Exception as exc:
+        app.logger.warning("prediction logging failed: %s: %s", type(exc).__name__, exc)
     return jsonify(result)
 
 
@@ -205,9 +229,12 @@ def observations():
     Accepts one real-world compatibility observation from any caller (a user's
     machine, a CI run, another tool) -- a crowd-sourced supplement to data.json,
     which today is a fixed curated snapshot. Append-only: this route NEVER
-    writes to data.json. It only appends to observations.jsonl; a submitted
-    row only reaches the trained model after promote_observations.py applies
-    corroboration checks (live PyPI existence + reputation/agreement) offline.
+    writes to data.json (or to PACKAGES). It stores the row in the OBSERVATIONS
+    table when Oracle is configured, and otherwise (or if Oracle fails) appends
+    to observations.jsonl, so a submission is never lost. A row only reaches the
+    trained data after promotion applies the corroboration checks (live PyPI
+    existence + reputation/agreement): promote_observations.py for the JSON
+    path, the promote_observations procedure for Oracle.
 
     Request body:
         { "package": "torch", "version": "2.8.0", "python_version": "3.12",
@@ -219,7 +246,8 @@ def observations():
         actually captured by running the install, never a self-reported opinion.
 
     Response:
-        { "accepted": true, "id": "...", "platform_key": "linux_x86_64" | null }
+        { "accepted": true, "id": "...", "platform_key": "linux_x86_64" | null,
+          "stored_in": "oracle" | "jsonl" }
         A null platform_key means the (platform, arch) combo doesn't map to any
         platform this model has training data for -- the row is still stored,
         but can never be promoted into data.json.
@@ -230,12 +258,119 @@ def observations():
     except ObservationValidationError as e:
         return jsonify({"error": str(e)}), 400
 
-    append_observation(record)
+    stored_in = "jsonl"
+    if db.is_configured():
+        try:
+            db.insert_observation(record)
+            stored_in = "oracle"
+        except Exception as exc:
+            app.logger.warning("Oracle insert failed, storing in observations.jsonl instead: %s: %s",
+                               type(exc).__name__, exc)
+    if stored_in == "jsonl":
+        append_observation(record)
     return jsonify({
         "accepted": True,
         "id": record["id"],
         "platform_key": record["platform_key"],
+        "stored_in": stored_in,
     }), 201
+
+
+def _optional_str(name, max_len=32):
+    """A query-string value, with an empty string treated as absent."""
+    value = request.args.get(name)
+    if value is None or value == "":
+        return None
+    if len(value) > max_len:
+        raise ValueError(f"{name} is too long")
+    return value
+
+
+@app.route("/api/most-incompatible", methods=["GET"])
+def most_incompatible():
+    """
+    The packages that fail most often, per error type -- the most_incompatible_packages
+    PL/SQL procedure when Oracle is available, the same ranking computed from data.json
+    otherwise.
+
+    Query string (all optional):
+        error_type    only this error type (not "none"), e.g. no_wheel, build_error
+        platform_key  only rows for this platform, e.g. linux_x86_64
+        limit         rows per error type, 1-100 (default 10)
+
+    Response:
+        { "source": "oracle" | "json", "error_type": ..., "platform_key": ..., "limit": 10,
+          "count": 7, "results": [ { "error_type", "package", "display_name", "failures",
+                                     "total_tests", "failure_rate", "rank_in_type" }, ... ] }
+        "oracle_unavailable": true is added when Oracle is configured but could not be used.
+    """
+    try:
+        error_type = _optional_str("error_type")
+        platform_key = _optional_str("platform_key")
+        limit = int(request.args.get("limit", 10))
+    except ValueError as exc:
+        return jsonify({"error": f"bad query parameter: {exc}"}), 400
+    if not 1 <= limit <= 100:
+        return jsonify({"error": "limit must be between 1 and 100"}), 400
+    if error_type == "none":
+        return jsonify({"error": "error_type 'none' means compatible; pick a failure type"}), 400
+
+    extra = {}
+    source, results = "json", None
+    if db.is_configured():
+        try:
+            results = db.most_incompatible(error_type, platform_key, limit)
+            source = "oracle"
+        except Exception as exc:
+            app.logger.warning("Oracle query failed, answering from data.json: %s: %s", type(exc).__name__, exc)
+            extra["oracle_unavailable"] = True
+    if results is None:
+        results = json_fallback.most_incompatible(error_type, platform_key, limit)
+    return jsonify({"source": source, "error_type": error_type, "platform_key": platform_key,
+                    "limit": limit, "count": len(results), "results": results, **extra})
+
+
+@app.route("/api/observations/promote", methods=["POST"])
+def promote():
+    """
+    Promote corroborated observations into the training data. ADMIN ONLY, because this
+    changes what the model trains on: send the secret from the ADMIN_TOKEN environment
+    variable in an X-Admin-Token header. If ADMIN_TOKEN isn't set the endpoint is disabled
+    (503) rather than open.
+
+    With Oracle: records PyPI verdicts for pending observations (network calls, so this can
+    take a while with many pending rows), then runs the promote_observations procedure.
+    Without Oracle, or if it is unreachable: runs promote_observations.py's JSON path.
+
+    Request body (optional): { "dry_run": true } reports what would be promoted, writes nothing.
+
+    Response: { "source": "oracle" | "json", "promoted": 3, "skipped": 5, "dry_run": false, ... }
+    With dry_run, "promoted" is how many WOULD be promoted. "oracle_unavailable": true is added
+    when Oracle is configured but the JSON path was used instead.
+    """
+    expected = os.environ.get("ADMIN_TOKEN", "")
+    if not expected:
+        return jsonify({"error": "promotion is disabled: set ADMIN_TOKEN on the server"}), 503
+    supplied = request.headers.get("X-Admin-Token", "")
+    if not hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8")):
+        return jsonify({"error": "invalid or missing X-Admin-Token"}), 401
+
+    body = request.get_json(silent=True) or {}
+    dry_run = bool(body.get("dry_run", False))
+
+    extra = {}
+    if db.is_configured():
+        try:
+            return jsonify({"source": "oracle", **db.promote_observations(dry_run=dry_run)})
+        except Exception as exc:
+            app.logger.warning("Oracle promotion failed, using the JSON path: %s: %s", type(exc).__name__, exc)
+            extra["oracle_unavailable"] = True
+    result = json_promotion.promote(dry_run=dry_run, log=lambda *a, **k: None)
+    # In a dry run promote() reports the would-be count under another key; both sources
+    # answer "promoted" the same way: with dry_run it is how many WOULD be promoted.
+    promoted = result.get("dry_run_would_promote", result.get("promoted", 0)) if dry_run else result.get("promoted", 0)
+    return jsonify({"source": "json", "promoted": promoted,
+                    "skipped": result.get("skipped", 0), "dry_run": dry_run, **extra})
 
 
 @app.route("/api/packages", methods=["GET"])
@@ -260,12 +395,10 @@ def info():
 
 @app.route("/api/health", methods=["GET"])
 def health():
-    return jsonify({"status": "ok", "model_loaded": model is not None})
+    return jsonify({"status": "ok", "model_loaded": model is not None, "oracle": db.status()})
 
 
 def main():
-    global model
-
     parser = argparse.ArgumentParser(description="PyCompat API Server")
     parser.add_argument("--model", default="./model", help="Path to model directory")
     parser.add_argument("--port", type=int, default=8080, help="Port to run on")
@@ -273,7 +406,7 @@ def main():
     args = parser.parse_args()
 
     print(f"📦 Loading model from {args.model}...")
-    model = PyCompatModel.load(args.model)
+    init_model(args.model)
 
     print(f"\n🚀 PyCompat API running at http://localhost:{args.port}")
     print(f"\n   Endpoints:")
@@ -283,6 +416,8 @@ def main():
     print(f"   POST /api/validate        — Validate + auto-correct pip install code")
     print(f"   POST /api/deploy-check    — Compare local vs. deployment-target compatibility")
     print(f"   POST /api/observations    — Submit a real-world compatibility observation")
+    print(f"   POST /api/observations/promote — Promote corroborated observations (needs ADMIN_TOKEN)")
+    print(f"   GET  /api/most-incompatible — Worst packages per error type")
     print(f"   GET  /api/packages        — List packages")
     print(f"   GET  /api/info            — Model info")
     print(f"   GET  /api/health          — Health check\n")

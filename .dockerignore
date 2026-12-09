@@ -1,0 +1,32 @@
+.git
+.gitignore
+.claude
+.DS_Store
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+.venv/
+tests/
+pytest.ini
+requirements-dev.txt
+
+# secrets and local state: pass credentials at run time, never bake them in
+.env
+.env.*
+!.env.example
+wallet/
+Wallet_*/
+*.sso
+ewallet.*
+observations.jsonl
+reputation_store.json
+data.json.bak.*
+*.bak
+
+# not part of the service
+*.zip
+*.bat
+demo_for_judges.sh
+NoMeshOps/
+nomeshops-sample/
