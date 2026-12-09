@@ -708,7 +708,17 @@ def main():
     _write(os.path.join(HERE, "model_metrics_temporal_holdout.json"),
            json.dumps({"splits": [_legacy_view(r) for r in results]}, indent=2))
     _write(os.path.join(HERE, "eval_report.json"), json.dumps(report, indent=2) + "\n")
-    _write(os.path.join(HERE, "EVAL_REPORT.md"), render_markdown(report))
+    md_path = os.path.join(HERE, "EVAL_REPORT.md")
+    md = render_markdown(report)
+    # eval_grouped_cv.py appends a marked section to this file; keep it when the report is regenerated.
+    try:
+        with open(md_path, "r", encoding="utf-8") as f:
+            old_md = f.read()
+        a, b = old_md.index("<!-- grouped-cv:start -->"), old_md.index("<!-- grouped-cv:end -->")
+        md = md.rstrip("\n") + "\n\n" + old_md[a:b + len("<!-- grouped-cv:end -->")] + "\n"
+    except (OSError, ValueError):
+        pass
+    _write(md_path, md)
 
     print_summary(results)
     print("Saved eval_report.json, EVAL_REPORT.md and model_metrics_temporal_holdout.json")

@@ -20,6 +20,31 @@ import joblib
 from packaging.utils import canonicalize_name
 
 
+INCOMPAT_THRESHOLD_ENV = "COMPACTIQ_INCOMPAT_THRESHOLD"
+
+
+def resolve_incompat_threshold(value=None):
+    """The optional "flag as incompatible at P(incompatible) >= t" setting, or None (OFF).
+
+    OFF by default: with the setting unset/empty the model uses scikit-learn's own decision
+    (the class with the higher probability, i.e. t = 0.5) exactly as before. Set the
+    COMPACTIQ_INCOMPAT_THRESHOLD environment variable (or .env) to a number strictly between 0
+    and 1 to turn it on; a lower value flags more combinations as incompatible. `value` overrides
+    the environment (used by tests). An unparseable or out-of-range value raises ValueError
+    instead of being silently ignored.
+    """
+    raw = os.environ.get(INCOMPAT_THRESHOLD_ENV, "") if value is None else value
+    if raw is None or str(raw).strip() == "":
+        return None
+    try:
+        t = float(raw)
+    except (TypeError, ValueError):
+        raise ValueError(f"{INCOMPAT_THRESHOLD_ENV}={raw!r} is not a number; use a value in (0, 1) or leave it empty")
+    if not 0.0 < t < 1.0:
+        raise ValueError(f"{INCOMPAT_THRESHOLD_ENV}={raw!r} must be strictly between 0 and 1 (or empty to turn it off)")
+    return t
+
+
 class PyCompatModel:
     """
     Self-contained package compatibility prediction model.
@@ -208,11 +233,15 @@ class PyCompatModel:
             dict with is_compatible, confidence, predicted_error_type, etc.
             Also includes `is_known_package` / `is_known_platform` / `is_known_version`
             and a `reliability` flag. When any of those are False, the prediction is an
-            extrapolation the model has no real signal for -- package-holdout evaluation
-            (see eval_temporal_holdout.py) shows accuracy on entirely unseen packages
-            (87.5%) is *below* the majority-class baseline (89.3%) for that split, i.e.
-            worse than always guessing "compatible". Treat `reliability: "low"` as
-            "verify this one live" rather than as a real prediction.
+            extrapolation: performance on unseen packages is weak and highly variable
+            (incompatible-class recall 0.38 +/- 0.15 across 25 grouped cross-validation
+            splits, see EVAL_REPORT.md; the single published package split, recall 0.09,
+            was an unlucky draw). Treat `reliability: "low"` as "verify this one live"
+            rather than as a real prediction.
+
+            If COMPACTIQ_INCOMPAT_THRESHOLD is set (OFF by default, see
+            resolve_incompat_threshold), a row is flagged incompatible when
+            P(incompatible) >= that value, and the result carries `incompat_threshold`.
         """
         if self.compat_model is None:
             raise RuntimeError("Model not loaded. Call load() or train_from_data() first.")
@@ -223,16 +252,39 @@ class PyCompatModel:
         compat_proba = self.compat_model.predict_proba(features)[0]
         confidence = float(max(compat_proba))
 
+        # Optional, OFF by default: flag as incompatible at a lower probability than 0.5.
+        threshold = resolve_incompat_threshold()
+        threshold_flipped = False
+        if threshold is not None:
+            classes = list(self.compat_model.classes_)
+            p_incompat = float(compat_proba[classes.index(0)]) if 0 in classes else 0.0
+            new_pred = 0 if p_incompat >= threshold else 1
+            threshold_flipped = new_pred != int(compat_pred)
+            compat_pred = new_pred
+            # confidence is the probability of the class actually returned
+            confidence = p_incompat if new_pred == 0 else float(1.0 - p_incompat)
+
         error_pred = "unknown"
         if self.error_model is not None:
             err_enc = self.error_model.predict(features)[0]
             rev_map = self.mappings.get("reverse_error_map", {})
             # JSON converts int keys to strings, so check both
             error_pred = rev_map.get(err_enc, rev_map.get(str(err_enc), "unknown"))
+            if threshold_flipped and not compat_pred and error_pred == "none":
+                # The threshold turned a "compatible" call into "incompatible"; the error model
+                # said "none", which would contradict that. Report its most likely real error type.
+                proba = self.error_model.predict_proba(features)[0]
+                order = np.argsort(proba)[::-1]
+                for i in order:
+                    enc = self.error_model.classes_[i]
+                    name = rev_map.get(enc, rev_map.get(str(enc), "unknown"))
+                    if name != "none":
+                        error_pred = name
+                        break
 
         is_reliable = novelty["is_known_package"] and novelty["is_known_platform"]
 
-        return {
+        result = {
             "package": package,
             "version": version,
             "python_version": python_version,
@@ -248,6 +300,9 @@ class PyCompatModel:
             "is_known_version": novelty["is_known_version"],
             "reliability": "high" if is_reliable else "low",
         }
+        if threshold is not None:
+            result["incompat_threshold"] = threshold
+        return result
 
     def recommend(self, package, python_version, platform="darwin_x86_64", top_n=5):
         """
@@ -387,6 +442,7 @@ class PyCompatModel:
         instance.compat_model = joblib.load(os.path.join(path, "compat_model.joblib"))
         instance.error_model = joblib.load(os.path.join(path, "error_model.joblib"))
 
+        resolve_incompat_threshold()  # a bad COMPACTIQ_INCOMPAT_THRESHOLD should fail at startup, not per request
         print(f"✅ Model loaded from {path}/")
         return instance
 

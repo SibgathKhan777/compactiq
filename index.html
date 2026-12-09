@@ -46,7 +46,7 @@
         <div class="stat-card"><div class="stat-label">Total Packages</div><div class="stat-value" id="totalPkgs">—</div></div>
         <div class="stat-card"><div class="stat-label">Total Tests</div><div class="stat-value" id="totalTests">—</div></div>
         <div class="stat-card"><div class="stat-label">Compatibility Rate</div><div class="stat-value" id="compatRate">—</div><div class="stat-sub" id="compatSub"></div></div>
-        <div class="stat-card"><div class="stat-label">Held-out Accuracy</div><div class="stat-value" id="modelAcc">—</div><div class="stat-sub" id="modelF1"></div><div class="stat-sub" id="modelHoldout"></div></div>
+        <div class="stat-card"><div class="stat-label">Held-out Accuracy</div><div class="stat-value" id="modelAcc">—</div><div class="stat-sub" id="modelF1"></div><div class="stat-sub" id="modelHoldout"></div><div class="stat-sub" id="modelCv"></div></div>
       </div>
 
       <div class="card">
@@ -388,6 +388,13 @@ pywin32==308</textarea>
             '<div title="' + r.detail + '">' + r.label + ': <b>' + (r.accuracy * 100).toFixed(1) +
             '%</b> acc · catches <b>' + (r.incompat_recall * 100).toFixed(0) + '%</b> of incompatible</div>');
           document.getElementById('modelHoldout').innerHTML = rows.join('');
+          const cv = stats.grouped_cv;
+          if (cv) {
+            document.getElementById('modelCv').innerHTML =
+              '<div style="margin-top:.5rem"><b>Unseen-package performance is weak and highly variable</b> (recall ' +
+              cv.recall_mean.toFixed(2) + ' ± ' + cv.recall_std.toFixed(2) + ' across ' + cv.splits +
+              ' grouped splits; the single split above was an unlucky draw).</div>';
+          }
         } else {
           document.getElementById('modelAcc').textContent = 'n/a';
           document.getElementById('modelF1').textContent = 'run eval_temporal_holdout.py to generate eval_report.json';

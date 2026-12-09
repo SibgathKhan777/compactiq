@@ -347,6 +347,22 @@ def _read_holdout_eval(path=EVAL_REPORT_FILE):
         return []
 
 
+GROUPED_CV_FILE = os.path.join(MODEL_DIR, "eval_grouped_cv.json")  # written by eval_grouped_cv.py
+
+
+def _read_grouped_cv(path=GROUPED_CV_FILE):
+    """Mean +/- std of incompatible-class recall for the current model over the grouped
+    cross-validation splits, or None when eval_grouped_cv.py has not been run."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            rep = json.load(f)
+        cur = next(r for r in rep["results"] if r["role"] == "current")["summary"]
+        return {"recall_mean": cur["recall"]["mean"], "recall_std": cur["recall"]["std"],
+                "splits": rep["protocol"]["fits_per_config"]}
+    except (OSError, ValueError, KeyError, TypeError, StopIteration):
+        return None
+
+
 @app.route("/stats", methods=["GET"])
 def get_stats():
     """Get dataset statistics and model metrics."""
@@ -415,6 +431,7 @@ def get_stats():
         "package_stats": pkg_stats,
         "model_metrics": model_metrics,
         "holdout_eval": _read_holdout_eval(),
+        "grouped_cv": _read_grouped_cv(),
     })
 
 

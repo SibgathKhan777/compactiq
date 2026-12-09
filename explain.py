@@ -42,8 +42,9 @@ def explain_package_result(ml_result, live_result, conflicts_for_package):
             f"'{ml_result['package']}' was never seen during training, so the ML "
             f"prediction ({'compatible' if ml_result['is_compatible'] else 'incompatible'}, "
             f"{ml_result['confidence']:.0%} confidence) is an extrapolation, not a real signal "
-            f"-- package-holdout evaluation shows accuracy on unseen packages is below "
-            f"the majority-class baseline, i.e. worse than a coin flip weighted by base rate."
+            f"-- on unseen packages the model's performance is weak and highly variable "
+            f"(incompatible-class recall 0.38 +/- 0.15 across 25 grouped cross-validation splits), "
+            f"so verify this one live."
         )
         risk += 0.3
 

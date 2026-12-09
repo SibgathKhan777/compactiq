@@ -1,0 +1,838 @@
+{
+  "data": {
+    "file": "data.json",
+    "rows": 5504,
+    "packages": 198,
+    "incompatible_rows": 1024
+  },
+  "protocol": {
+    "folds": 5,
+    "seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "fits_per_config": 25,
+    "inner_folds_for_threshold": 3,
+    "thresholds": [
+      0.05,
+      0.1,
+      0.15,
+      0.2,
+      0.25,
+      0.3,
+      0.35,
+      0.4,
+      0.45,
+      0.5,
+      0.55,
+      0.6,
+      0.65,
+      0.7,
+      0.75,
+      0.8,
+      0.85,
+      0.9,
+      0.95
+    ],
+    "keep_rule": "paired per-fold recall: mean diff > 0 and better in >= 2/3 of folds"
+  },
+  "baseline_always_compatible": {
+    "accuracy": {
+      "mean": 0.814096225631367,
+      "std": 0.0481888989140827
+    },
+    "recall": 0.0,
+    "precision": null,
+    "f1": 0.0
+  },
+  "results": [
+    {
+      "name": "A. current model (9 features, balanced, thr 0.5)",
+      "role": "current",
+      "features": [
+        "package_encoded",
+        "version_major",
+        "version_minor",
+        "version_patch",
+        "python_version_num",
+        "platform_encoded",
+        "version_recency",
+        "pkg_name_len",
+        "pkg_has_hyphen"
+      ],
+      "class_weight": "balanced",
+      "threshold_mode": "fixed",
+      "serving_faithful": false,
+      "summary": {
+        "recall": {
+          "mean": 0.3815878877638212,
+          "std": 0.15490048390624553,
+          "n": 25
+        },
+        "precision": {
+          "mean": 0.6790699338944914,
+          "std": 0.18628242443470702,
+          "n": 25
+        },
+        "f1": {
+          "mean": 0.46931844388956706,
+          "std": 0.13696735906853405,
+          "n": 25
+        },
+        "accuracy": {
+          "mean": 0.8489534358860792,
+          "std": 0.046569934233034585,
+          "n": 25
+        },
+        "undefined_precision_folds": 0,
+        "mean_threshold": 0.5,
+        "pooled": {
+          "recall": 0.3771484375,
+          "precision": 0.6651739579745092,
+          "f1": 0.48136607254144337
+        }
+      }
+    },
+    {
+      "name": "A'. current, as served for an unseen package",
+      "role": "info",
+      "features": [
+        "package_encoded",
+        "version_major",
+        "version_minor",
+        "version_patch",
+        "python_version_num",
+        "platform_encoded",
+        "version_recency",
+        "pkg_name_len",
+        "pkg_has_hyphen"
+      ],
+      "class_weight": "balanced",
+      "threshold_mode": "fixed",
+      "serving_faithful": true,
+      "summary": {
+        "recall": {
+          "mean": 0.46966839147180595,
+          "std": 0.145541200609079,
+          "n": 25
+        },
+        "precision": {
+          "mean": 0.6283929401624122,
+          "std": 0.21252147469832738,
+          "n": 25
+        },
+        "f1": {
+          "mean": 0.5194886093498068,
+          "std": 0.13205241837987627,
+          "n": 25
+        },
+        "accuracy": {
+          "mean": 0.8451066751230805,
+          "std": 0.04069908806818347,
+          "n": 25
+        },
+        "undefined_precision_folds": 0,
+        "mean_threshold": 0.5,
+        "pooled": {
+          "recall": 0.4755859375,
+          "precision": 0.6066268061783757,
+          "f1": 0.5331727611123276
+        }
+      }
+    },
+    {
+      "name": "B1. no class weighting",
+      "role": "change",
+      "features": [
+        "package_encoded",
+        "version_major",
+        "version_minor",
+        "version_patch",
+        "python_version_num",
+        "platform_encoded",
+        "version_recency",
+        "pkg_name_len",
+        "pkg_has_hyphen"
+      ],
+      "class_weight": "None",
+      "threshold_mode": "fixed",
+      "serving_faithful": false,
+      "summary": {
+        "recall": {
+          "mean": 0.3812813741622697,
+          "std": 0.13808483721815584,
+          "n": 25
+        },
+        "precision": {
+          "mean": 0.6460313328166855,
+          "std": 0.20692791166249422,
+          "n": 25
+        },
+        "f1": {
+          "mean": 0.46417460562696655,
+          "std": 0.1281329324235536,
+          "n": 25
+        },
+        "accuracy": {
+          "mean": 0.843789176131018,
+          "std": 0.044539866948710385,
+          "n": 25
+        },
+        "undefined_precision_folds": 0,
+        "mean_threshold": 0.5,
+        "pooled": {
+          "recall": 0.3826171875,
+          "precision": 0.6311211340206185,
+          "f1": 0.47641050583657585
+        }
+      },
+      "paired_vs_current": {
+        "mean_recall_diff": -0.000306513601551438,
+        "std_err": 0.015106524081972888,
+        "folds_better": 11,
+        "folds_worse": 12,
+        "folds_tied": 2,
+        "n_folds": 25
+      },
+      "kept": false
+    },
+    {
+      "name": "B2. balanced_subsample",
+      "role": "change",
+      "features": [
+        "package_encoded",
+        "version_major",
+        "version_minor",
+        "version_patch",
+        "python_version_num",
+        "platform_encoded",
+        "version_recency",
+        "pkg_name_len",
+        "pkg_has_hyphen"
+      ],
+      "class_weight": "balanced_subsample",
+      "threshold_mode": "fixed",
+      "serving_faithful": false,
+      "summary": {
+        "recall": {
+          "mean": 0.3709956766878824,
+          "std": 0.14910938734589926,
+          "n": 25
+        },
+        "precision": {
+          "mean": 0.6771634555703873,
+          "std": 0.1961922450145021,
+          "n": 25
+        },
+        "f1": {
+          "mean": 0.46023139902142646,
+          "std": 0.1358243871503408,
+          "n": 25
+        },
+        "accuracy": {
+          "mean": 0.8470521548633522,
+          "std": 0.04659536701642811,
+          "n": 25
+        },
+        "undefined_precision_folds": 0,
+        "mean_threshold": 0.5,
+        "pooled": {
+          "recall": 0.3658203125,
+          "precision": 0.6595070422535211,
+          "f1": 0.4706030150753769
+        }
+      },
+      "paired_vs_current": {
+        "mean_recall_diff": -0.010592211075938798,
+        "std_err": 0.00531260793731876,
+        "folds_better": 7,
+        "folds_worse": 13,
+        "folds_tied": 5,
+        "n_folds": 25
+      },
+      "kept": false
+    },
+    {
+      "name": "B3. class weight 10:1 on incompatible",
+      "role": "change",
+      "features": [
+        "package_encoded",
+        "version_major",
+        "version_minor",
+        "version_patch",
+        "python_version_num",
+        "platform_encoded",
+        "version_recency",
+        "pkg_name_len",
+        "pkg_has_hyphen"
+      ],
+      "class_weight": "{0: 10, 1: 1}",
+      "threshold_mode": "fixed",
+      "serving_faithful": false,
+      "summary": {
+        "recall": {
+          "mean": 0.36826140387374856,
+          "std": 0.15569061337181114,
+          "n": 25
+        },
+        "precision": {
+          "mean": 0.7035202760553798,
+          "std": 0.19217769884958086,
+          "n": 25
+        },
+        "f1": {
+          "mean": 0.4617791262141538,
+          "std": 0.14265297994284917,
+          "n": 25
+        },
+        "accuracy": {
+          "mean": 0.8500504422635784,
+          "std": 0.04794017559408799,
+          "n": 25
+        },
+        "undefined_precision_folds": 0,
+        "mean_threshold": 0.5,
+        "pooled": {
+          "recall": 0.3609375,
+          "precision": 0.6826745474695235,
+          "f1": 0.47221157531621316
+        }
+      },
+      "paired_vs_current": {
+        "mean_recall_diff": -0.013326483890072556,
+        "std_err": 0.008036596314951943,
+        "folds_better": 7,
+        "folds_worse": 13,
+        "folds_tied": 5,
+        "n_folds": 25
+      },
+      "kept": false
+    },
+    {
+      "name": "B4. class weight 30:1 on incompatible",
+      "role": "change",
+      "features": [
+        "package_encoded",
+        "version_major",
+        "version_minor",
+        "version_patch",
+        "python_version_num",
+        "platform_encoded",
+        "version_recency",
+        "pkg_name_len",
+        "pkg_has_hyphen"
+      ],
+      "class_weight": "{0: 30, 1: 1}",
+      "threshold_mode": "fixed",
+      "serving_faithful": false,
+      "summary": {
+        "recall": {
+          "mean": 0.36797894187391256,
+          "std": 0.15551839490827224,
+          "n": 25
+        },
+        "precision": {
+          "mean": 0.6939177936417801,
+          "std": 0.18833478038461587,
+          "n": 25
+        },
+        "f1": {
+          "mean": 0.460423914420821,
+          "std": 0.1459717541381848,
+          "n": 25
+        },
+        "accuracy": {
+          "mean": 0.8491657005650611,
+          "std": 0.04904485899969622,
+          "n": 25
+        },
+        "undefined_precision_folds": 0,
+        "mean_threshold": 0.5,
+        "pooled": {
+          "recall": 0.359375,
+          "precision": 0.6777163904235728,
+          "f1": 0.4696873005743459
+        }
+      },
+      "paired_vs_current": {
+        "mean_recall_diff": -0.013608945889908566,
+        "std_err": 0.008646442382967887,
+        "folds_better": 9,
+        "folds_worse": 10,
+        "folds_tied": 6,
+        "n_folds": 25
+      },
+      "kept": false
+    },
+    {
+      "name": "B5. threshold tuned (nested, max F1)",
+      "role": "change",
+      "features": [
+        "package_encoded",
+        "version_major",
+        "version_minor",
+        "version_patch",
+        "python_version_num",
+        "platform_encoded",
+        "version_recency",
+        "pkg_name_len",
+        "pkg_has_hyphen"
+      ],
+      "class_weight": "balanced",
+      "threshold_mode": "f1",
+      "serving_faithful": false,
+      "summary": {
+        "recall": {
+          "mean": 0.5052842843612995,
+          "std": 0.1540718027265928,
+          "n": 25
+        },
+        "precision": {
+          "mean": 0.572175124660541,
+          "std": 0.17628410509268008,
+          "n": 25
+        },
+        "f1": {
+          "mean": 0.5195533788741461,
+          "std": 0.12461232883411676,
+          "n": 25
+        },
+        "accuracy": {
+          "mean": 0.8326529219621334,
+          "std": 0.048651746936863666,
+          "n": 25
+        },
+        "undefined_precision_folds": 0,
+        "mean_threshold": 0.358,
+        "pooled": {
+          "recall": 0.50390625,
+          "precision": 0.5551969012265978,
+          "f1": 0.5283096140063479
+        }
+      },
+      "paired_vs_current": {
+        "mean_recall_diff": 0.12369639659747833,
+        "std_err": 0.025272044237703135,
+        "folds_better": 21,
+        "folds_worse": 0,
+        "folds_tied": 4,
+        "n_folds": 25
+      },
+      "kept": true
+    },
+    {
+      "name": "B6. threshold tuned (nested, max F2 = recall-weighted)",
+      "role": "change",
+      "features": [
+        "package_encoded",
+        "version_major",
+        "version_minor",
+        "version_patch",
+        "python_version_num",
+        "platform_encoded",
+        "version_recency",
+        "pkg_name_len",
+        "pkg_has_hyphen"
+      ],
+      "class_weight": "balanced",
+      "threshold_mode": "f2",
+      "serving_faithful": false,
+      "summary": {
+        "recall": {
+          "mean": 0.8216612014911469,
+          "std": 0.1188885843234039,
+          "n": 25
+        },
+        "precision": {
+          "mean": 0.3018908446042262,
+          "std": 0.08698169277814954,
+          "n": 25
+        },
+        "f1": {
+          "mean": 0.4304178656975144,
+          "std": 0.08211215011534803,
+          "n": 25
+        },
+        "accuracy": {
+          "mean": 0.598845763503464,
+          "std": 0.09607154286817696,
+          "n": 25
+        },
+        "undefined_precision_folds": 0,
+        "mean_threshold": 0.10200000000000001,
+        "pooled": {
+          "recall": 0.814453125,
+          "precision": 0.29271374420890073,
+          "f1": 0.4306516575441495
+        }
+      },
+      "paired_vs_current": {
+        "mean_recall_diff": 0.4400733137273257,
+        "std_err": 0.029675158339362434,
+        "folds_better": 25,
+        "folds_worse": 0,
+        "folds_tied": 0,
+        "n_folds": 25
+      },
+      "kept": true
+    },
+    {
+      "name": "C1. + 3 identity-free features",
+      "role": "change",
+      "features": [
+        "package_encoded",
+        "version_major",
+        "version_minor",
+        "version_patch",
+        "python_version_num",
+        "platform_encoded",
+        "version_recency",
+        "pkg_name_len",
+        "pkg_has_hyphen",
+        "versions_behind_latest",
+        "major_gap",
+        "n_versions"
+      ],
+      "class_weight": "balanced",
+      "threshold_mode": "fixed",
+      "serving_faithful": false,
+      "summary": {
+        "recall": {
+          "mean": 0.366405332736641,
+          "std": 0.13528960872063986,
+          "n": 25
+        },
+        "precision": {
+          "mean": 0.6958307056782164,
+          "std": 0.19620193952030812,
+          "n": 25
+        },
+        "f1": {
+          "mean": 0.46060194913904434,
+          "std": 0.12903570255582927,
+          "n": 25
+        },
+        "accuracy": {
+          "mean": 0.8493054761612534,
+          "std": 0.042009392940387025,
+          "n": 25
+        },
+        "undefined_precision_folds": 0,
+        "mean_threshold": 0.5,
+        "pooled": {
+          "recall": 0.3658203125,
+          "precision": 0.6742260619150467,
+          "f1": 0.4742972904532793
+        }
+      },
+      "paired_vs_current": {
+        "mean_recall_diff": -0.015182555027180189,
+        "std_err": 0.011028927304799697,
+        "folds_better": 10,
+        "folds_worse": 10,
+        "folds_tied": 5,
+        "n_folds": 25
+      },
+      "kept": false
+    },
+    {
+      "name": "C2. identity-free only (no package index) + 3 features",
+      "role": "change",
+      "features": [
+        "version_major",
+        "version_minor",
+        "version_patch",
+        "python_version_num",
+        "platform_encoded",
+        "version_recency",
+        "pkg_name_len",
+        "pkg_has_hyphen",
+        "versions_behind_latest",
+        "major_gap",
+        "n_versions"
+      ],
+      "class_weight": "balanced",
+      "threshold_mode": "fixed",
+      "serving_faithful": false,
+      "summary": {
+        "recall": {
+          "mean": 0.46735447177458167,
+          "std": 0.12694893385490252,
+          "n": 25
+        },
+        "precision": {
+          "mean": 0.7140478676433284,
+          "std": 0.14881013087232048,
+          "n": 25
+        },
+        "f1": {
+          "mean": 0.555377198162275,
+          "std": 0.11847362079689423,
+          "n": 25
+        },
+        "accuracy": {
+          "mean": 0.868379251751177,
+          "std": 0.03389098601279023,
+          "n": 25
+        },
+        "undefined_precision_folds": 0,
+        "mean_threshold": 0.5,
+        "pooled": {
+          "recall": 0.47265625,
+          "precision": 0.7234678624813154,
+          "f1": 0.5717660956881275
+        }
+      },
+      "paired_vs_current": {
+        "mean_recall_diff": 0.08576658401076048,
+        "std_err": 0.023638529528098647,
+        "folds_better": 20,
+        "folds_worse": 4,
+        "folds_tied": 1,
+        "n_folds": 25
+      },
+      "kept": true
+    },
+    {
+      "name": "C3. identity-free only, no new features",
+      "role": "info",
+      "features": [
+        "version_major",
+        "version_minor",
+        "version_patch",
+        "python_version_num",
+        "platform_encoded",
+        "version_recency",
+        "pkg_name_len",
+        "pkg_has_hyphen"
+      ],
+      "class_weight": "balanced",
+      "threshold_mode": "fixed",
+      "serving_faithful": false,
+      "summary": {
+        "recall": {
+          "mean": 0.46085256902479593,
+          "std": 0.12703590808985848,
+          "n": 25
+        },
+        "precision": {
+          "mean": 0.6934017800768701,
+          "std": 0.1637641151294243,
+          "n": 25
+        },
+        "f1": {
+          "mean": 0.5467325008120614,
+          "std": 0.12658927807806278,
+          "n": 25
+        },
+        "accuracy": {
+          "mean": 0.8646246242899044,
+          "std": 0.03809492175236928,
+          "n": 25
+        },
+        "undefined_precision_folds": 0,
+        "mean_threshold": 0.5,
+        "pooled": {
+          "recall": 0.466796875,
+          "precision": 0.70543093270366,
+          "f1": 0.5618241654913024
+        }
+      }
+    },
+    {
+      "name": "C4. + 3 features, threshold tuned (nested, F2)",
+      "role": "change",
+      "features": [
+        "package_encoded",
+        "version_major",
+        "version_minor",
+        "version_patch",
+        "python_version_num",
+        "platform_encoded",
+        "version_recency",
+        "pkg_name_len",
+        "pkg_has_hyphen",
+        "versions_behind_latest",
+        "major_gap",
+        "n_versions"
+      ],
+      "class_weight": "balanced",
+      "threshold_mode": "f2",
+      "serving_faithful": false,
+      "summary": {
+        "recall": {
+          "mean": 0.7990140730963401,
+          "std": 0.12527460050376157,
+          "n": 25
+        },
+        "precision": {
+          "mean": 0.30310106615579596,
+          "std": 0.08522791232048287,
+          "n": 25
+        },
+        "f1": {
+          "mean": 0.42705126938288734,
+          "std": 0.08169735899227037,
+          "n": 25
+        },
+        "accuracy": {
+          "mean": 0.6017185632466774,
+          "std": 0.11046756568979431,
+          "n": 25
+        },
+        "undefined_precision_folds": 0,
+        "mean_threshold": 0.11600000000000002,
+        "pooled": {
+          "recall": 0.7875,
+          "precision": 0.2902389864670314,
+          "f1": 0.4241531664212077
+        }
+      },
+      "paired_vs_current": {
+        "mean_recall_diff": 0.4174261853325189,
+        "std_err": 0.02706975061190277,
+        "folds_better": 25,
+        "folds_worse": 0,
+        "folds_tied": 0,
+        "n_folds": 25
+      },
+      "kept": true
+    },
+    {
+      "name": "C5. identity-free + 3 features, threshold tuned (nested, F2)",
+      "role": "change",
+      "features": [
+        "version_major",
+        "version_minor",
+        "version_patch",
+        "python_version_num",
+        "platform_encoded",
+        "version_recency",
+        "pkg_name_len",
+        "pkg_has_hyphen",
+        "versions_behind_latest",
+        "major_gap",
+        "n_versions"
+      ],
+      "class_weight": "balanced",
+      "threshold_mode": "f2",
+      "serving_faithful": false,
+      "summary": {
+        "recall": {
+          "mean": 0.7651193485330355,
+          "std": 0.1267043681885598,
+          "n": 25
+        },
+        "precision": {
+          "mean": 0.335480034876251,
+          "std": 0.09105987134419576,
+          "n": 25
+        },
+        "f1": {
+          "mean": 0.4539214823035117,
+          "std": 0.07773913486460383,
+          "n": 25
+        },
+        "accuracy": {
+          "mean": 0.6580412187788274,
+          "std": 0.09768828099852862,
+          "n": 25
+        },
+        "undefined_precision_folds": 0,
+        "mean_threshold": 0.134,
+        "pooled": {
+          "recall": 0.7615234375,
+          "precision": 0.32308584686774944,
+          "f1": 0.4536886199674192
+        }
+      },
+      "paired_vs_current": {
+        "mean_recall_diff": 0.38353146076921446,
+        "std_err": 0.033091442143123276,
+        "folds_better": 25,
+        "folds_worse": 0,
+        "folds_tied": 0,
+        "n_folds": 25
+      },
+      "kept": true
+    }
+  ],
+  "c2_vs_c3_paired_recall": {
+    "mean_recall_diff": 0.006501902749785766,
+    "std_err": 0.007981991923797577,
+    "folds_better": 13,
+    "folds_worse": 8,
+    "folds_tied": 4,
+    "n_folds": 25
+  },
+  "side_check_existing_splits": [
+    {
+      "split": "random row split (in-distribution)",
+      "features": "current (9 features)",
+      "recall": 0.848780487804878,
+      "precision": 0.9942857142857143,
+      "f1": 0.9157894736842105,
+      "accuracy": 0.9709355131698456
+    },
+    {
+      "split": "random row split (in-distribution)",
+      "features": "+ 3 identity-free features",
+      "recall": 0.8341463414634146,
+      "precision": 0.9884393063583815,
+      "f1": 0.9047619047619047,
+      "accuracy": 0.9673024523160763
+    },
+    {
+      "split": "random row split (in-distribution)",
+      "features": "identity-free only, no new features",
+      "recall": 0.7902439024390244,
+      "precision": 0.9700598802395209,
+      "f1": 0.8709677419354839,
+      "accuracy": 0.9564032697547684
+    },
+    {
+      "split": "random row split (in-distribution)",
+      "features": "identity-free only + 3 features",
+      "recall": 0.8,
+      "precision": 0.9761904761904762,
+      "f1": 0.8793565683646113,
+      "accuracy": 0.9591280653950953
+    },
+    {
+      "split": "version holdout (unseen versions)",
+      "features": "current (9 features)",
+      "recall": 0.8557692307692307,
+      "precision": 0.967391304347826,
+      "f1": 0.9081632653061225,
+      "accuracy": 0.9659090909090909
+    },
+    {
+      "split": "version holdout (unseen versions)",
+      "features": "+ 3 identity-free features",
+      "recall": 0.8108974358974359,
+      "precision": 0.9656488549618321,
+      "f1": 0.8815331010452963,
+      "accuracy": 0.9570707070707071
+    },
+    {
+      "split": "version holdout (unseen versions)",
+      "features": "identity-free only, no new features",
+      "recall": 0.75,
+      "precision": 0.9397590361445783,
+      "f1": 0.8342245989304812,
+      "accuracy": 0.9412878787878788
+    },
+    {
+      "split": "version holdout (unseen versions)",
+      "features": "identity-free only + 3 features",
+      "recall": 0.7435897435897436,
+      "precision": 0.943089430894309,
+      "f1": 0.8315412186379928,
+      "accuracy": 0.9406565656565656
+    }
+  ],
+  "runtime_seconds": 296.4
+}
