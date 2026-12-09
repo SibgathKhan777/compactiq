@@ -46,7 +46,7 @@
         <div class="stat-card"><div class="stat-label">Total Packages</div><div class="stat-value" id="totalPkgs">—</div></div>
         <div class="stat-card"><div class="stat-label">Total Tests</div><div class="stat-value" id="totalTests">—</div></div>
         <div class="stat-card"><div class="stat-label">Compatibility Rate</div><div class="stat-value" id="compatRate">—</div><div class="stat-sub" id="compatSub"></div></div>
-        <div class="stat-card"><div class="stat-label">Model Accuracy</div><div class="stat-value" id="modelAcc">—</div><div class="stat-sub" id="modelF1"></div></div>
+        <div class="stat-card"><div class="stat-label">Held-out Accuracy</div><div class="stat-value" id="modelAcc">—</div><div class="stat-sub" id="modelF1"></div><div class="stat-sub" id="modelHoldout"></div></div>
       </div>
 
       <div class="card">
@@ -374,10 +374,23 @@ pywin32==308</textarea>
         document.getElementById('totalTests').textContent = stats.overview.total_tests.toLocaleString();
         document.getElementById('compatRate').textContent = stats.overview.overall_compatibility_rate + '%';
         document.getElementById('compatSub').textContent = stats.overview.total_compatible.toLocaleString() + ' compatible';
-        if (stats.model_metrics && stats.model_metrics.compatibility) {
-          const m = stats.model_metrics.compatibility;
-          document.getElementById('modelAcc').textContent = (m.accuracy * 100).toFixed(1) + '%';
-          document.getElementById('modelF1').textContent = 'F1: ' + (m.f1_score * 100).toFixed(1) + '%';
+        // Labelled holdout numbers from eval_report.json. The headline is the hardest split
+        // (packages the model has never seen); the in-distribution figure is shown only as one
+        // labelled row, never as "the" accuracy.
+        const ho = stats.holdout_eval || [];
+        if (ho.length) {
+          const hard = ho[ho.length - 1];
+          document.getElementById('modelAcc').textContent = (hard.accuracy * 100).toFixed(1) + '%';
+          document.getElementById('modelF1').textContent =
+            hard.label + ' (' + hard.test_rows.toLocaleString() + ' rows) · always-compatible baseline ' +
+            (hard.baseline_accuracy * 100).toFixed(1) + '%';
+          const rows = ho.map(r =>
+            '<div title="' + r.detail + '">' + r.label + ': <b>' + (r.accuracy * 100).toFixed(1) +
+            '%</b> acc · catches <b>' + (r.incompat_recall * 100).toFixed(0) + '%</b> of incompatible</div>');
+          document.getElementById('modelHoldout').innerHTML = rows.join('');
+        } else {
+          document.getElementById('modelAcc').textContent = 'n/a';
+          document.getElementById('modelF1').textContent = 'run eval_temporal_holdout.py to generate eval_report.json';
         }
       }
 

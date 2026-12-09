@@ -88,8 +88,15 @@ curl http://localhost:8080/api/health
 ---
 
 ## 🚀 Features
-- **Binary Compatibility Model (Random Forest)**: 97.1% accuracy.
-- **Error Type Classifier (Gradient Boosting)**: 98.4% accuracy.
+- **Compatibility classifier (Random Forest) and error-type classifier (Gradient Boosting)**, measured three ways. Accuracy depends heavily on how the test set is chosen, so all three are shown. Full tables, confusion matrices, per-error-type metrics and an error analysis are in [EVAL_REPORT.md](EVAL_REPORT.md); regenerate them with `python eval_temporal_holdout.py`.
+
+  | Evaluation | What it measures | Compatibility accuracy | Incompatible recall / precision | Error-type accuracy | Trivial baseline (always "compatible" / always `none`) |
+  |---|---|---|---|---|---|
+  | **In-distribution** (random row split) | packages the model saw in training | 97.1% | 0.849 / 0.994 | 97.9% | 81.4% |
+  | **Unseen versions** (newest ~20% of each package's versions held out) | new releases of known packages | 96.6% | 0.856 / 0.967 | 95.8% | 80.3% |
+  | **Unseen packages** (40 whole packages held out) | packages never seen in training | 87.7% | 0.092 / 0.275 | 86.2% | 89.3% |
+
+  The 97.1% this README used to lead with is the in-distribution row (the 98.4% error-type figure it also quoted is not reproduced by the current data and model, which give 97.9% on that split). On unseen packages the model scores 87.7%, which is *below* the 89.3% you get by always answering "compatible": it identifies 11 of 120 incompatible rows and raises 29 false alarms. "Incompatible" is the minority class (10.7% of the unseen-package test rows), so accuracy alone flatters the model. These are single fixed-seed splits on a dataset that is almost entirely macOS Intel (`darwin_x86_64`); see the caveats in the report.
 - **Flask REST API**: Production-ready API server to integrate predictions anywhere.
 - **Web Dashboard**: Premium dark-themed UI with interactive analytics and a compatibility checker.
 - **Hugging Face Hub**: Supports one-click download/upload to huggingface (`sibbbuu/pycompat-model`).
@@ -132,46 +139,6 @@ python pycompat_model.py recommend ./model alembic 3.9
 
 ---
 
-## 📊 Gantt Chart Generation
-
-If you are planning out the development lifecycle of this project (or a similar AI project) and want to generate a **Gantt Chart** exactly like the classic Data Science timeline example, you can copy and paste the prompt below into ChatGPT, Claude, or Gemini. 
-
-It is engineered to generate a Python script using Matplotlib that beautifully recreates the exact styling, colors, and layout of a professional project timeline.
-
-### 📋 The Prompt:
-```text
-Write a Python script using Matplotlib to generate a horizontal Gantt Chart timeline for an AI prediction project. 
-
-It must exactly match this visual style:
-1. The background of the plot and the figure should be a light grey color (e.g., '#cfcfcf' or '#d9d9d9').
-2. There should be a massive main title at the top saying "GANTT CHART" in a dark blue font (e.g., '#0b4d8c'), with a smaller subtitle below it saying "Project Timeline (Apr - Nov)".
-3. Use horizontal bars (`ax.barh`). 
-4. The X-axis should represent the months from April to November. The labels should perfectly align with the start of each month (Apr, May, Jun, Jul, Aug, Sep, Oct, Nov).
-5. The Y-axis should list the project tasks in descending order from top to bottom.
-6. The tasks and their approximate timelines should be:
-   - "Research & Planning" (Apr to mid-May)
-   - "Data Collection & Integration" (Apr to Jun)
-   - "Data Preprocessing" (May to Jun)
-   - "Feature Engineering" (May to Jul)
-   - "Baseline Model" (Jun to Jul)
-   - "Advanced Model Development" (Jun to Aug)
-   - "Model Comparison & Evaluation" (Jul to Aug)
-   - "Dashboard UI & API Integration" (Aug to Oct)
-   - "System Integration" (Sep to Oct)
-   - "Performance Optimization" (Sep to Nov)
-   - "Testing & Validation" (Oct to Nov)
-   - "Documentation & Report" (Oct to Nov)
-   - "Final Demo & Closure" (Nov)
-7. Give every single task a distinct, solid color (e.g., dark blue, orange, green, red, purple, brown, pink, dark grey, olive, teal).
-8. Put a thin black border frame around the main plot area.
-9. Ensure there are no gridlines, and keep the font sizes legible (around 9 or 10 for the Y-axis tasks).
-
-Provide the fully working Python code.
-```
-*Just copy the block above and the AI will generate the Python code required to plot your chart!*
-
----
-
 ## 🌐 API Endpoints
 When the API is running, the following REST endpoints are available:
 
@@ -181,6 +148,7 @@ When the API is running, the following REST endpoints are available:
 - `POST /api/validate` — Validate (and auto-correct) a whole `pip install` line: ML prediction + live PyPI verification + joint dependency conflict checking across every package, with a risk score and explanation. See below.
 - `GET /api/info` — Fetch model metrics and accuracy stats.
 - `GET /api/packages` — Browse the list of supported pip packages.
+- `POST /api/observations` — Submit a real-world install result; `POST /api/observations/promote` promotes corroborated ones (admin token).
 
 ### `POST /api/validate`
 
@@ -230,7 +198,7 @@ These can also be run directly, without the API server:
   ```bash
   python dependency_conflicts.py 3.12 alembic 1.18.4 SQLAlchemy 1.0.0
   ```
-- `eval_temporal_holdout.py` — evaluates the model on packages/versions it was never trained on (instead of the random 80/20 split), to measure real-world generalization rather than in-distribution fit.
+- `eval_temporal_holdout.py` — evaluates on rows the model never trained on (random split vs unseen versions vs unseen packages) and reports incompatible-class precision/recall/F1, confusion matrices, per-error-type metrics, two trivial baselines, and the most confident mistakes on unseen packages. Writes `eval_report.json` and `EVAL_REPORT.md`.
   ```bash
   python eval_temporal_holdout.py data.json
   ```

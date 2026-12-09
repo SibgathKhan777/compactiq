@@ -311,6 +311,42 @@ def get_packages():
     return jsonify({"packages": packages, "package_versions": package_info})
 
 
+EVAL_REPORT_FILE = os.path.join(MODEL_DIR, "eval_report.json")  # written by eval_temporal_holdout.py
+
+# Short dashboard labels for the three evaluation splits written by eval_temporal_holdout.py,
+# keyed by the number the script puts at the front of each split's name.
+_HOLDOUT_LABELS = {
+    "1": ("In-distribution", "random row split: packages the model saw in training"),
+    "2": ("Unseen versions", "newest ~20% of each package's versions held out"),
+    "3": ("Unseen packages", "whole packages never seen in training"),
+}
+
+
+def _read_holdout_eval(path=EVAL_REPORT_FILE):
+    """Labelled holdout numbers for the dashboard, read straight from eval_report.json.
+
+    Returns [] when the report is missing or unreadable, so the dashboard just shows no
+    card contents rather than falling back to a flattering in-distribution number.
+    """
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            report = json.load(f)
+        rows = []
+        for split in report["splits"]:
+            label, detail = _HOLDOUT_LABELS[split["split"].split(".", 1)[0].strip()]
+            c = split["compatibility"]
+            ic = c["incompatible_class"]
+            rows.append({
+                "label": label, "detail": detail, "test_rows": split["test_size"],
+                "accuracy": c["accuracy"], "incompat_recall": ic["recall"],
+                "incompat_precision": ic["precision"],
+                "baseline_accuracy": split["baselines"]["always_compatible"]["accuracy"],
+            })
+        return rows
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
 @app.route("/stats", methods=["GET"])
 def get_stats():
     """Get dataset statistics and model metrics."""
@@ -378,6 +414,7 @@ def get_stats():
         "python_version_stats": py_stats,
         "package_stats": pkg_stats,
         "model_metrics": model_metrics,
+        "holdout_eval": _read_holdout_eval(),
     })
 
 
