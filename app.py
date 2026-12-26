@@ -506,6 +506,64 @@ def _format_deploy_reply(comparison, host_profile, stack_label=None, deploy_labe
     return "\n".join(lines)
 
 
+def _package_status(package):
+    """
+    How much a checked package's caveats matter:
+      "ok"          nothing to say
+      "problem"     real evidence it will not work as pinned
+      "unverified"  PyPI could not be asked
+      "note"        only the model is unsure; PyPI has a build for this target
+    """
+    if package["is_clean"]:
+        return "ok"
+    docker = package.get("docker_result") or {}
+    if (package.get("conflicts") or docker.get("install_success") is False
+            or docker.get("import_success") is False):
+        return "problem"
+    live = package.get("live_result")
+    if live is None or live.get("exists") is None:
+        return "unverified"
+    if not live.get("exists") or not live.get("wheel_available"):
+        return "problem"
+    ml = package.get("ml_result") or {}
+    if ml.get("is_known_package") and ml.get("is_known_platform") and not ml.get("is_compatible"):
+        return "problem"
+    return "note"
+
+
+def _unchanged_lines(result):
+    """Reply lines for a result with nothing to correct, which is not the same as nothing wrong."""
+    packages = result["packages"]
+    by_status = {}
+    for p in packages:
+        by_status.setdefault(_package_status(p), []).append(p)
+
+    if by_status.get("problem"):
+        lines = ["❌ Don't install this as written. I found problems I can't fix automatically:"]
+        for p in by_status["problem"]:
+            pin = f"**{p['package']}=={p['requested_version']}**"
+            live = p.get("live_result") or {}
+            if live.get("exists") is False:
+                lines.append(f"- {pin}: not found on PyPI. Check the name and version before installing; "
+                             f"anyone can register a made-up package name later.")
+            else:
+                lines.append(f"- {pin}: {p['explanation']}")
+        return lines
+
+    if by_status.get("unverified"):
+        names = ", ".join(f"**{p['package']}**" for p in by_status["unverified"])
+        return [f"⚠️ I couldn't check {names} against PyPI, so I can't say this is compatible."]
+
+    lines = [f"✅ Checked {len(packages)} package(s) against this host, PyPI, "
+             f"and each other's declared dependencies -- everything looks compatible, "
+             f"no changes needed."]
+    if by_status.get("note"):
+        names = ", ".join(f"**{p['package']}**" for p in by_status["note"])
+        lines.append(f"Note: the model has no reliable data for {names} on this target, "
+                     f"so that rests on PyPI alone.")
+    return lines
+
+
 def _format_chat_reply(code, host_profile, result, stack_label=None):
     """
     Turns a validate_install_code() result into the natural-language reply
@@ -528,9 +586,7 @@ def _format_chat_reply(code, host_profile, result, stack_label=None):
         return "\n".join(lines)
 
     if not result["changed"]:
-        lines.append(f"✅ Checked {len(result['packages'])} package(s) against this host, PyPI, "
-                      f"and each other's declared dependencies -- everything looks compatible, "
-                      f"no changes needed.")
+        lines.extend(_unchanged_lines(result))
         lines.append(f"\n```\n{code.strip()}\n```")
         return "\n".join(lines)
 
@@ -540,9 +596,8 @@ def _format_chat_reply(code, host_profile, result, stack_label=None):
                      f"(settled after {result.get('passes', 1)} pass(es) -- corrections were re-checked "
                      f"against each other, not just applied blind).")
     else:
-        lines.append(f"⚠️ Found issues, and correcting one package kept introducing conflicts with another "
-                     f"across {result.get('passes', 1)} pass(es) -- this is my best attempt, but it's "
-                     f"**not fully clean**. Please review before using it.")
+        lines.append(f"⚠️ I couldn't fix everything after {result.get('passes', 1)} pass(es). This is my "
+                     f"best attempt, but it's **not fully clean**. Please review before using it.")
     lines.append(f"\nOriginal:\n```\n{result['original_code'].strip()}\n```")
     lines.append(f"\nCorrected:\n```\n{result['corrected_code'].strip()}\n```")
     lines.append("\nWhy:")

@@ -37,6 +37,8 @@ import json
 
 from pycompat_model import PyCompatModel
 import live_verify
+from packaging.utils import canonicalize_name
+
 from dependency_conflicts import check_batch
 from explain import explain_package_result, suggest_correction
 from docker_verify import docker_verify_install
@@ -102,7 +104,9 @@ def _evaluate_pins(pins_dict, python_version, platform, model, live, docker_veri
 
     conflicts_by_pkg = {}
     for c in conflict_report["conflicts"]:
-        conflicts_by_pkg.setdefault(c["depends_on"], []).append(c)
+        # Keyed by canonical name: the dependency metadata says "Werkzeug" while
+        # the pin says "werkzeug".
+        conflicts_by_pkg.setdefault(canonicalize_name(c["depends_on"]), []).append(c)
 
     per_package = []
     next_pins = {}
@@ -117,7 +121,7 @@ def _evaluate_pins(pins_dict, python_version, platform, model, live, docker_veri
         if live:
             live_result = live_verify.check_platform_wheel(pkg, version, platform, python_version)
 
-        pkg_conflicts = conflicts_by_pkg.get(pkg, [])
+        pkg_conflicts = conflicts_by_pkg.get(canonicalize_name(pkg), [])
         verdict = explain_package_result(ml_result, live_result, pkg_conflicts)
 
         llm_result = None
