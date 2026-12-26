@@ -114,15 +114,15 @@
       <div class="card" style="margin-top:1.5rem">
         <div class="card-title"><span class="icon">💬</span> Dependency Assistant</div>
         <p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:1rem">
-          Paste a <code>pip install ...</code> line -- like one an LLM just handed you -- and I'll check every
-          pin against this host's hardware, live PyPI, the trained model, and each package's declared
-          dependencies. I'll return it unchanged if it's fine, or a corrected version with an explanation if not.
+          Paste a <code>pip install ...</code> line, package names, or a GitHub repository link and I'll check
+          them against this host's hardware, live PyPI, the trained model, and each package's declared
+          dependencies. I'll tell you if they're fine, or suggest a corrected version with an explanation.
         </p>
 
         <div class="chat-host-line" id="chatHostLine">Detecting host...</div>
 
         <div class="chat-log" id="chatLog">
-          <div class="chat-bubble assistant">👋 Tell me what you're installing. Example: <code>pip install torch==2.8.0 torchvision==0.17.0</code></div>
+          <div class="chat-bubble assistant">👋 Tell me what you're installing. Examples: <code>pip install torch==2.8.0</code>, <code>will numpy work on windows with python 3.12?</code>, <code>https://github.com/owner/repo</code></div>
         </div>
 
         <div class="chat-input-row">

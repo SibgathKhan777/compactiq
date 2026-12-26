@@ -15,6 +15,7 @@ from hardware_profile import detect_host, describe_host
 from validate import validate_install_code, parse_pip_install
 from stack_suggest import suggest_stack, known_categories
 from deploy_check import compare_local_vs_deploy, DEPLOY_PRESETS
+from chat_intake import check_repo, detect_platform, detect_python_version, find_repo, interpret
 
 DEPLOY_KEYWORDS = ["deploy", "deploying", "deployment", "production", " prod ", "docker",
                     "in the cloud", "on the server", "on a server", "on ec2", "on aws",
@@ -519,9 +520,11 @@ def _format_chat_reply(code, host_profile, result, stack_label=None):
 
     if not result["packages"]:
         example_cats = ", ".join(known_categories())
-        lines.append("I couldn't find any `package==version` pins in that message, and it didn't match a "
-                      "project type I know a stack for. Paste a `pip install ...` line (like an LLM just handed "
-                      f"you), or describe a project I can suggest a stack for: {example_cats}.")
+        lines.append("I couldn't find a package or repository in that message. You can send:\n"
+                      "- a `pip install ...` line, with or without versions (`numpy`, `flask>=3.0`)\n"
+                      "- a GitHub repository link, or `owner/repo`\n"
+                      f"- a project type I know a stack for: {example_cats}\n"
+                      "Add a target if you like, for example `on linux with python 3.12`.")
         return "\n".join(lines)
 
     if not result["changed"]:
@@ -552,8 +555,9 @@ def _format_chat_reply(code, host_profile, result, stack_label=None):
 @app.route("/chat", methods=["POST"])
 def chat():
     """
-    Chat-style dependency verification. Send a message containing one or more
-    `package==version` pins (e.g. code an LLM just generated); this parses them,
+    Chat-style dependency verification. Send `package==version` pins, version
+    ranges, bare package names or a GitHub repository link (see chat_intake.py);
+    this parses them,
     profiles this host's OS/CPU architecture/GPU, checks each pin against the ML
     model + live PyPI + each other's declared dependencies, and replies in
     natural language -- unchanged if everything's fine, corrected + explained
@@ -574,11 +578,48 @@ def chat():
 
     message = data["message"]
     host_profile = detect_host()
-    python_version = data.get("python_version", host_profile["python_version"])
+    python_version = (data.get("python_version") or detect_python_version(message)
+                      or host_profile["python_version"])
     platform_key = data.get("platform", host_profile["platform_key"])
+    mentioned_platform = None if data.get("platform") else detect_platform(message)
+    lowered_message = f" {message.lower()} "
+    preset_platform, preset_label = _detect_deploy_preset(message)
+    wants_deploy_check = preset_platform is not None or any(kw in lowered_message for kw in DEPLOY_KEYWORDS)
 
-    pins = parse_pip_install(message)
+    repo = find_repo(message)
+    if repo:
+        if chat_model is None:
+            return jsonify({"error": "Chat assistant model not loaded"}), 503
+        try:
+            reply = check_repo(repo, python_version, mentioned_platform or preset_platform or platform_key,
+                               chat_model, validate_install_code)
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
+        return jsonify({"reply": reply, "host_profile": host_profile, "validation": None,
+                        "parsed_pins_found": True, "suggested_stack": None})
+
+    # A platform named in the message is the one to check against. Deploy
+    # checks handle it themselves (local machine vs target).
+    if mentioned_platform and not wants_deploy_check:
+        platform_key = mentioned_platform
+
+    known = set(chat_model.package_versions) if chat_model is not None else set()
+    intake = interpret(message, known, python_version)
+    intro = list(intake["notes"])
+    if intake["pins"] and (platform_key != host_profile["platform_key"]
+                           or python_version != host_profile["python_version"]):
+        intro.append(f"Checked for Python {python_version} on {platform_key}.")
+
+    if intake["pins"] and not intake["only_exact"]:
+        check_message = "pip install " + " ".join(f"{n}=={v}" for n, v in intake["pins"])
+    else:
+        check_message = message
+    pins = parse_pip_install(check_message)
     stack_label = None
+
+    if not pins and intro:
+        return jsonify({"reply": "\n".join(intro), "host_profile": host_profile, "validation": None,
+                        "parsed_pins_found": False, "suggested_stack": None})
 
     if not pins:
         # No explicit pins -- see if the message describes a project type we
@@ -592,20 +633,18 @@ def chat():
                     if rec:
                         built_pins.append(f"{pkg}=={rec[0]['version']}")
                 if built_pins:
-                    message = "pip install " + " ".join(built_pins)
-                    pins = parse_pip_install(message)
+                    check_message = "pip install " + " ".join(built_pins)
+                    pins = parse_pip_install(check_message)
 
         if not pins:
-            reply = _format_chat_reply(message, host_profile, {"packages": [], "changed": False, "original_code": message, "corrected_code": message}, stack_label=stack_label)
+            reply = _format_chat_reply(check_message, host_profile, {"packages": [], "changed": False, "original_code": check_message, "corrected_code": check_message}, stack_label=stack_label)
             return jsonify({"reply": reply, "host_profile": host_profile, "validation": None, "parsed_pins_found": False, "suggested_stack": stack_label})
 
     if chat_model is None:
         return jsonify({"error": "Chat assistant model not loaded"}), 503
 
     live = data.get("live", True)
-    lowered_message = f" {message.lower()} "
-    preset_platform, preset_label = _detect_deploy_preset(message)
-    wants_deploy_check = preset_platform is not None or any(kw in lowered_message for kw in DEPLOY_KEYWORDS)
+    prefix = "".join(f"{line}\n" for line in intro)
 
     if wants_deploy_check:
         deploy_platform = data.get("deploy_platform") or preset_platform or "linux_x86_64"
@@ -619,7 +658,7 @@ def chat():
         )
         try:
             comparison = compare_local_vs_deploy(
-                message, python_version, local_platform_for_check,
+                check_message, python_version, local_platform_for_check,
                 deploy_platform=deploy_platform, model=chat_model, live=live,
                 docker_verify=wants_docker_verify, use_llm=data.get("use_llm"),
             )
@@ -631,20 +670,20 @@ def chat():
             stated_local_platform=stated_local,
         )
         return jsonify({
-            "reply": reply, "host_profile": host_profile,
+            "reply": prefix + reply, "host_profile": host_profile,
             "deploy_comparison": comparison, "validation": comparison["local"],
             "parsed_pins_found": True, "suggested_stack": stack_label,
         })
 
     try:
         result = validate_install_code(
-            message, python_version=python_version, platform=platform_key,
+            check_message, python_version=python_version, platform=platform_key,
             model=chat_model, live=live, use_llm=data.get("use_llm"),
         )
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
-    reply = _format_chat_reply(message, host_profile, result, stack_label=stack_label)
+    reply = prefix + _format_chat_reply(check_message, host_profile, result, stack_label=stack_label)
     return jsonify({"reply": reply, "host_profile": host_profile, "validation": result, "parsed_pins_found": True, "suggested_stack": stack_label})
 
 
