@@ -43,6 +43,13 @@ def names(message):
     ("will numpy work on windows?", [("numpy", "")]),
     ("pip install somethingnew", [("somethingnew", "")]),
     ("will it work with python>=3.9", []),
+    ("will pip install pywin32==308 work when I deploy on linux?", [("pywin32", "==308")]),
+    ("pip install boto3==1.42.49 pywin32==308 -- will this work?", [("boto3", "==1.42.49"), ("pywin32", "==308")]),
+    ("pip install torch==2.8.0 quickly", [("torch", "==2.8.0")]),
+    ("pip install flask==3.0.0 numpy", [("flask", "==3.0.0"), ("numpy", "")]),
+    ("pip install somethingnew on windows", [("somethingnew", "")]),
+    ("pip install somethingnew anotherone", [("somethingnew", ""), ("anotherone", "")]),
+    ("can I pip install it?", []),
 ])
 def test_extract_requirements(message, expected):
     assert names(message) == expected

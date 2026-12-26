@@ -46,6 +46,13 @@ CHECK_INTENT_RE = re.compile(
 )
 STOP_WORDS = {"on", "for", "with", "in", "to", "will", "is", "does", "please", "so", "but", "then"}
 SKIP_WORDS = {"and", "or", "also", "&", "plus"}
+# Words that show an install command has turned back into a sentence. Several are
+# real (and unrelated) PyPI projects, so they must never be read as packages.
+PROSE_WORDS = STOP_WORDS | {
+    "a", "an", "be", "can", "deploy", "i", "if", "it", "my", "now", "ok", "safe", "should",
+    "that", "the", "this", "today", "when", "work", "works", "would",
+}
+PIN_MARK = "@pin@"
 NOT_REPOS = {"aws/s3", "ci/cd", "pipeline/etl", "llm/agent", "and/or", "data/ml"}
 
 _NAME = r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?"
@@ -98,12 +105,18 @@ def find_repo(message):
 
 # ── Packages named in a message ──────────────────────────────────────
 
-def _names_after_install(text):
+def _names_after_install(text, known):
+    """
+    Bare names listed after `pip install` and friends. The first item is taken
+    as written. A later one that isn't in the catalog only counts when the line
+    is a plain command: no pinned package before it and no sentence after it.
+    """
     names = []
     for match in INSTALL_RE.finditer(text):
-        skip_next = False
-        for raw in re.split(r"[\s,]+", match.group(1)):
-            token = raw.strip("`'\"?!.:;()")
+        tokens = [t.strip("`'\"?!.:;()") for t in re.split(r"[\s,]+", match.group(1))]
+        plain = PIN_MARK not in tokens and not any(t.lower() in PROSE_WORDS for t in tokens)
+        skip_next, position = False, 0
+        for token in tokens:
             if not token:
                 continue
             if skip_next:
@@ -114,16 +127,21 @@ def _names_after_install(text):
                 continue
             if token.lower() in SKIP_WORDS:
                 continue
-            if token.lower() in STOP_WORDS or not re.fullmatch(_NAME, token):
+            if token == PIN_MARK:
+                position += 1
+                continue
+            if token.lower() in PROSE_WORDS or not re.fullmatch(_NAME, token):
                 break
-            names.append(token)
+            if position == 0 or plain or canonicalize_name(token) in known:
+                names.append(token)
+            position += 1
     return names
 
 
 def _known_names(text, known):
     """Catalog packages mentioned without a version."""
     tokens = [t.strip("`'\"?!.:;()") for t in re.split(r"[\s,]+", text)]
-    tokens = [t for t in tokens if t and t.lower() not in SKIP_WORDS]
+    tokens = [t for t in tokens if t and t != PIN_MARK and t.lower() not in SKIP_WORDS]
     if not tokens:
         return []
     if all(re.fullmatch(_NAME, t) and canonicalize_name(t) in known for t in tokens):
@@ -154,8 +172,8 @@ def extract_requirements(message, known):
         spec = re.sub(r"\s+", "", match.group(3)).rstrip(".-")
         add(match.group(1), spec, bool(match.group(2)))
 
-    remainder = SPEC_RE.sub(" ", message)
-    for name in _names_after_install(remainder) or _known_names(remainder, known):
+    remainder = SPEC_RE.sub(f" {PIN_MARK} ", message)
+    for name in _names_after_install(remainder, known) or _known_names(remainder, known):
         add(name, "")
     return list(found.values())
 
