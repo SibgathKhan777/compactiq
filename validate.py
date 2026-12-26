@@ -217,7 +217,9 @@ def _evaluate_pins(pins_dict, python_version, platform, model, live, docker_veri
                     }
 
         chosen_version = version
-        if not verdict["is_clean"]:
+        # If PyPI couldn't be asked, there is no basis for changing anything.
+        unreachable = live_result is not None and live_result.get("exists") is None
+        if not verdict["is_clean"] and not unreachable:
             live_check_fn = live_verify.check_platform_wheel if live else None
             # Combine every declared constraint another package in this batch
             # placed on `pkg` (e.g. "keyring requires pywin32-ctypes>=0.2.0")
@@ -229,7 +231,7 @@ def _evaluate_pins(pins_dict, python_version, platform, model, live, docker_veri
             correction = suggest_correction(
                 model, pkg, python_version, platform,
                 live_check_fn=live_check_fn, required_specifier=combined_specifier,
-                trust_marker_exclusion=docker_confirmed_failure,
+                trust_marker_exclusion=docker_confirmed_failure, requested_version=version,
             )
             if correction:
                 if correction.get("marker_exclude"):
@@ -357,7 +359,8 @@ def validate_install_code(code, python_version="3.12", platform="darwin_x86_64",
         all_package_renames.update(package_renames)
         for p in per_package:
             if not p["is_clean"]:
-                issue_log[p["package"]] = {"explanation": p["explanation"], "risk_score": p["risk_score"]}
+                # The first problem found is the reason the requested pin changed.
+                issue_log.setdefault(p["package"], {"explanation": p["explanation"], "risk_score": p["risk_score"]})
         if not any_change:
             break
         current_pins = next_pins
@@ -462,6 +465,7 @@ def validate_install_code(code, python_version="3.12", platform="darwin_x86_64",
             "risk_score": issue["risk_score"] if issue else (matching["risk_score"] if matching else 0.0),
             "explanation": issue["explanation"] if issue else (matching["explanation"] if matching else ""),
             "is_clean": matching["is_clean"] if matching else True,
+            "notes": matching.get("notes", []) if matching else [],
         })
 
     result = {

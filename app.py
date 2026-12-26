@@ -462,10 +462,15 @@ def _format_deploy_reply(comparison, host_profile, stack_label=None, deploy_labe
     already_broken = comparison.get("already_broken", [])
 
     if comparison["safe_to_deploy"]:
-        lines.append(
-            f"✅ No regressions found -- everything you pinned works locally exactly as-is and also "
-            f"checks out on {comparison['deploy_platform']}. Safe to deploy as-is:"
-        )
+        if comparison["deploy"].get("changed"):
+            lines.append(
+                f"✅ No regressions found. Use the adjusted line below on {comparison['deploy_platform']}:"
+            )
+        else:
+            lines.append(
+                f"✅ No regressions found -- everything you pinned works locally exactly as-is and also "
+                f"checks out on {comparison['deploy_platform']}. Safe to deploy as-is:"
+            )
         # Show the DEPLOY side's corrected code, not the local side's -- they
         # can genuinely differ even when both are "safe" (e.g. pywin32 needs
         # no changes on win_amd64 since it's native there, but needs a
@@ -512,7 +517,7 @@ def _package_status(package):
       "ok"          nothing to say
       "problem"     real evidence it will not work as pinned
       "unverified"  PyPI could not be asked
-      "note"        only the model is unsure; PyPI has a build for this target
+      "source"      installs only by building from source
     """
     if package["is_clean"]:
         return "ok"
@@ -523,12 +528,9 @@ def _package_status(package):
     live = package.get("live_result")
     if live is None or live.get("exists") is None:
         return "unverified"
-    if not live.get("exists") or not live.get("wheel_available"):
-        return "problem"
-    ml = package.get("ml_result") or {}
-    if ml.get("is_known_package") and ml.get("is_known_platform") and not ml.get("is_compatible"):
-        return "problem"
-    return "note"
+    if live.get("exists") and not live.get("wheel_available") and live.get("sdist_available"):
+        return "source"
+    return "problem"
 
 
 def _unchanged_lines(result):
@@ -550,6 +552,12 @@ def _unchanged_lines(result):
                 lines.append(f"- {pin}: {p['explanation']}")
         return lines
 
+    if by_status.get("source"):
+        lines = ["⚠️ These have no prebuilt wheel, so pip must build them from source. "
+                 "That can work, but may need build tools:"]
+        lines.extend(f"- **{p['package']}=={p['requested_version']}**" for p in by_status["source"])
+        return lines
+
     if by_status.get("unverified"):
         names = ", ".join(f"**{p['package']}**" for p in by_status["unverified"])
         return [f"⚠️ I couldn't check {names} against PyPI, so I can't say this is compatible."]
@@ -557,8 +565,9 @@ def _unchanged_lines(result):
     lines = [f"✅ Checked {len(packages)} package(s) against this host, PyPI, "
              f"and each other's declared dependencies -- everything looks compatible, "
              f"no changes needed."]
-    if by_status.get("note"):
-        names = ", ".join(f"**{p['package']}**" for p in by_status["note"])
+    noted = [p for p in packages if p.get("notes")]
+    if noted:
+        names = ", ".join(f"**{p['package']}**" for p in noted)
         lines.append(f"Note: the model has no reliable data for {names} on this target, "
                      f"so that rests on PyPI alone.")
     return lines
@@ -825,4 +834,6 @@ if __name__ == "__main__":
     watcher.start()
 
     print("\n🚀 Package Compatibility API running at http://localhost:5050")
-    app.run(host="0.0.0.0", port=5050, debug=False)
+    # Local only unless asked: the chat can clone repositories and the
+    # dashboard can retrain the model.
+    app.run(host=os.environ.get("COMPACTIQ_HOST", "127.0.0.1"), port=5050, debug=False)

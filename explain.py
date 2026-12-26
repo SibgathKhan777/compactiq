@@ -21,79 +21,83 @@ def explain_package_result(ml_result, live_result, conflicts_for_package):
     conflicts_for_package: list of conflict dicts from dependency_conflicts.check_batch()
                             where depends_on == this package.
     """
-    reasons = []
+    reasons = []  # real evidence against this pin: it decides is_clean
+    notes = []    # what only the model doubts, shown but never acted on
     risk = 0.0
 
-    # Live PyPI evidence of "neither a wheel nor a source distribution exists
-    # for this platform" is a definitive, 100%-certain fact -- not a
-    # prediction. When we have it, the ML model's "never seen this package
-    # during training" hedge is just noise stacked on top of a hard fact, and
-    # reads as if the tool is LESS certain than it actually is. Only surface
-    # the novelty hedge when live evidence doesn't already settle the question.
-    definitive_live_failure = (
-        live_result is not None
-        and live_result.get("exists") is True
-        and not live_result.get("wheel_available", True)
-        and not live_result.get("sdist_available", True)
-    )
+    live = live_result or {}
+    exists = live.get("exists")
+    has_build = exists is True and live.get("wheel_available", True)
+    requires = live.get("requires_python_excludes")
+    no_files = (exists is True and not live.get("wheel_available", True)
+                and not live.get("sdist_available", True))
 
-    if not ml_result["is_known_package"] and not definitive_live_failure:
+    # A missing release, or one with nothing to install, is a fact. The model's
+    # opinion adds nothing to it.
+    if not (exists is False or no_files):
+        # Once PyPI has answered, its answer outranks an extrapolation.
+        doubts = notes if exists is True else reasons
+        if not ml_result["is_known_package"]:
+            doubts.append(
+                f"'{ml_result['package']}' was never seen during training, so the ML "
+                f"prediction ({'compatible' if ml_result['is_compatible'] else 'incompatible'}, "
+                f"{ml_result['confidence']:.0%} confidence) is an extrapolation, not a real signal "
+                f"-- on unseen packages the model's performance is weak and highly variable "
+                f"(incompatible-class recall 0.38 +/- 0.15 across 25 grouped cross-validation splits)."
+            )
+        if not ml_result["is_known_platform"]:
+            doubts.append(
+                f"platform '{ml_result['platform']}' was never seen during training "
+                f"(the training set only contains darwin_x86_64) -- the ML prediction for "
+                f"this platform carries no real signal."
+            )
+
+    if exists is False:
         reasons.append(
-            f"'{ml_result['package']}' was never seen during training, so the ML "
-            f"prediction ({'compatible' if ml_result['is_compatible'] else 'incompatible'}, "
-            f"{ml_result['confidence']:.0%} confidence) is an extrapolation, not a real signal "
-            f"-- on unseen packages the model's performance is weak and highly variable "
-            f"(incompatible-class recall 0.38 +/- 0.15 across 25 grouped cross-validation splits), "
-            f"so verify this one live."
+            f"{ml_result['package']}=={ml_result['version']} does not exist on PyPI "
+            f"right now (checked live) -- this version was likely hallucinated, "
+            f"mistyped, or has been yanked since training."
+        )
+        risk += 0.6
+    elif requires:
+        reasons.append(
+            f"{ml_result['package']}=={ml_result['version']} requires Python {requires}, "
+            f"and the target is {ml_result['python_version']}."
+        )
+        risk += 0.5
+    elif no_files:
+        reasons.append(
+            f"Confirmed live against PyPI: {ml_result['package']}=={ml_result['version']} "
+            f"publishes neither a wheel nor a source distribution for "
+            f"{ml_result['platform']}/py{ml_result['python_version']} -- this is a hard fact, "
+            f"not a model guess. Install will fail, full stop."
+        )
+        risk += 0.5
+    elif exists is True and not has_build:
+        reasons.append(
+            f"PyPI has no prebuilt wheel for {ml_result['package']}=={ml_result['version']} "
+            f"on {ml_result['platform']}/py{ml_result['python_version']} -- only a source "
+            f"distribution, so install requires a working local build toolchain."
         )
         risk += 0.3
-
-    if not ml_result["is_known_platform"] and not definitive_live_failure:
+    elif live_result is not None and exists is None:
         reasons.append(
-            f"platform '{ml_result['platform']}' was never seen during training "
-            f"(the training set only contains darwin_x86_64) -- the ML prediction for "
-            f"this platform carries no real signal."
+            f"could not reach PyPI to verify {ml_result['package']}=={ml_result['version']} "
+            f"live (network error) -- falling back to the ML prediction alone."
         )
-        risk += 0.2
+        risk += 0.1
 
-    if live_result is not None:
-        if live_result.get("exists") is False:
-            reasons.append(
-                f"{ml_result['package']}=={ml_result['version']} does not exist on PyPI "
-                f"right now (checked live) -- this version was likely hallucinated, "
-                f"mistyped, or has been yanked since training."
-            )
-            risk += 0.6
-        elif live_result.get("exists") is True and not live_result.get("wheel_available", True):
-            if live_result.get("sdist_available"):
-                reasons.append(
-                    f"PyPI has no prebuilt wheel for {ml_result['package']}=={ml_result['version']} "
-                    f"on {ml_result['platform']}/py{ml_result['python_version']} -- only a source "
-                    f"distribution, so install requires a working local build toolchain."
-                )
-                risk += 0.3
-            else:
-                reasons.append(
-                    f"Confirmed live against PyPI: {ml_result['package']}=={ml_result['version']} "
-                    f"publishes neither a wheel nor a source distribution for "
-                    f"{ml_result['platform']}/py{ml_result['python_version']} -- this is a hard fact, "
-                    f"not a model guess. Install will fail, full stop."
-                )
-                risk += 0.5
-        elif live_result.get("exists") is None:
-            reasons.append(
-                f"could not reach PyPI to verify {ml_result['package']}=={ml_result['version']} "
-                f"live (network error) -- falling back to the ML prediction alone."
-            )
-            risk += 0.1
-
-    if not ml_result["is_compatible"] and ml_result["is_known_package"]:
-        reasons.append(
+    if not ml_result["is_compatible"] and ml_result["is_known_package"] and not no_files:
+        # On a platform or version it never saw, the model is guessing, so a
+        # build on PyPI outranks it.
+        seen = ml_result["is_known_platform"] and ml_result.get("is_known_version", True)
+        (notes if has_build and not seen else reasons).append(
             f"model predicts incompatible for a package it has seen before "
             f"(predicted error type: {ml_result['predicted_error_type']}, "
             f"{ml_result['confidence']:.0%} confidence)."
         )
-        risk += 0.4 * ml_result["confidence"]
+        if seen or not has_build:
+            risk += 0.4 * ml_result["confidence"]
 
     for c in conflicts_for_package:
         reasons.append(
@@ -107,44 +111,72 @@ def explain_package_result(ml_result, live_result, conflicts_for_package):
     is_clean = len(reasons) == 0
 
     if is_clean:
-        explanation = (
-            f"{ml_result['package']}=={ml_result['version']} looks compatible: known "
-            f"package, known platform, verified on PyPI, no dependency conflicts in "
-            f"this install."
-        )
+        explanation = " ".join([
+            f"{ml_result['package']}=={ml_result['version']} looks compatible: nothing on "
+            f"PyPI or in this install's dependencies rules it out.", *notes,
+        ])
     else:
         explanation = " ".join(reasons)
 
-    return {"risk_score": risk, "explanation": explanation, "is_clean": is_clean}
+    return {"risk_score": risk, "explanation": explanation, "is_clean": is_clean, "notes": notes}
+
+
+def _nearest_release(model, package, requested, python_version, platform, spec):
+    """
+    The working release closest to `requested`: the next release line up, at its
+    latest patch, then further up, then downwards. Returns (version or None),
+    or None for the whole result when PyPI could not list releases.
+    """
+    import live_verify
+    from packaging.version import Version, InvalidVersion
+
+    listed = live_verify.list_releases(package, platform, python_version)
+    if listed is None:
+        return None
+    releases, published = listed
+
+    usable = [r for r in releases if r["wheel"]]
+    if not usable and requested not in published:
+        # The requested version doesn't exist and nothing ships wheels, so a
+        # source release is the only thing there is to offer.
+        usable = [r for r in releases if r["sdist"]]
+
+    ranked = [(Version(r["version"]), r["version"]) for r in usable if r["version"] != requested]
+    if spec is not None:
+        ranked = [(v, text) for v, text in ranked if spec.contains(v, prereleases=True)]
+    ranked.sort(reverse=True)  # newest first; the sorts below are stable
+
+    try:
+        wanted = Version(requested)
+    except (InvalidVersion, TypeError):
+        wanted = None
+    if wanted is not None:
+        above = sorted((r for r in ranked if r[0] > wanted), key=lambda r: r[0].release[:2])
+        ranked = above + [r for r in ranked if r[0] < wanted]
+
+    for _, version in ranked:
+        prediction = model.predict(package, version, python_version, platform)
+        trusted = (prediction["is_known_package"] and prediction["is_known_platform"]
+                   and prediction.get("is_known_version", True))
+        if prediction["is_compatible"] or not trusted:
+            return version
+    return None
 
 
 def suggest_correction(model, package, python_version, platform, live_check_fn=None, top_n=5,
-                        required_specifier=None, trust_marker_exclusion=False):
+                        required_specifier=None, trust_marker_exclusion=False, requested_version=None):
     """
-    Recommend a replacement version, preferring one that is BOTH ML-predicted
-    compatible AND (if a live checker is supplied) actually has a wheel on PyPI.
-    The ML-only `recommend()` can rank a version highly that PyPI can't even serve
-    for a given platform, since the model was never trained on platform diversity --
-    live-checking the top candidates catches that before it's suggested as a "fix".
+    Recommend a replacement version. With live checking, this is the working
+    release on PyPI closest to `requested_version` (see _nearest_release). Without
+    it, it is the model's best-ranked version.
 
-    required_specifier: a version specifier string (e.g. ">=0.2.0") that another
-        package in the same batch declared as a real PyPI dependency (from
-        dependency_conflicts.py). Candidates that don't satisfy it are skipped --
-        recommending a version that's "compatible" but still violates a real
-        declared constraint isn't actually a fix.
+    required_specifier: a range that another package in the batch declares for
+        this one. Candidates outside it are skipped.
 
-    trust_marker_exclusion: when True, skip the sdist-presence caution below
-        and go straight to platform-marker exclusion if wheel tags suggest a
-        single OS. Pass this when a real Docker install already CONFIRMED
-        this package fails on the target -- that resolves the ambiguity a
-        published sdist normally represents (see _suggest_platform_marker_exclusion),
-        so there's no need to stay cautious about it.
+    trust_marker_exclusion: pass when a real Docker install already confirmed
+        the failure, which allows a platform marker even though an sdist exists.
 
-    If the package is outside the trained catalog entirely (model.recommend()
-    has nothing), falls back to picking a version directly from PyPI's real
-    release list -- this is what lets a package the model has never heard of
-    (e.g. an indirect dependency like pywin32-ctypes) still get a genuine
-    correction instead of silently keeping the broken pin.
+    Returns None when no version change would help.
     """
     spec = None
     if required_specifier and required_specifier != "any":
@@ -162,26 +194,17 @@ def suggest_correction(model, package, python_version, platform, live_check_fn=N
         except Exception:
             return True
 
-    candidates = [c for c in model.recommend(package, python_version, platform, top_n=top_n) if _satisfies(c["version"])]
+    if live_check_fn is None:
+        # Nothing to verify against: the model's ranking is all there is.
+        candidates = [c for c in model.recommend(package, python_version, platform, top_n=top_n)
+                      if _satisfies(c["version"])]
+        compatible = [c for c in candidates if c["is_compatible"]]
+        return (compatible or candidates or [None])[0]
 
-    if candidates:
-        if live_check_fn is None:
-            for c in candidates:
-                if c["is_compatible"]:
-                    return c
-            return candidates[0]
-
-        for c in candidates:
-            if not c["is_compatible"]:
-                continue
-            live = live_check_fn(package, c["version"], platform, python_version)
-            c["live_verified"] = live.get("wheel_available")
-            if live.get("wheel_available"):
-                return c
-
-        for c in candidates:
-            if c["is_compatible"]:
-                return c
+    nearest = _nearest_release(model, package, requested_version, python_version, platform, spec)
+    if nearest is not None:
+        return {"version": nearest, "is_compatible": True, "live_verified": True,
+                "source": "nearest_release"}
 
     # Check whether the package is unambiguously single-platform by design
     # (e.g. pywin32 publishes only win32/win_amd64/win_arm64 wheels; pyobjc-*
@@ -212,7 +235,7 @@ def suggest_correction(model, package, python_version, platform, live_check_fn=N
     if binary_suggestion is not None:
         return binary_suggestion
 
-    return _live_pypi_fallback(package, python_version, platform, live_check_fn, spec)
+    return None
 
 
 def _suggest_binary_variant(package, python_version, platform_key, live_check_fn, spec):
@@ -327,42 +350,3 @@ def _suggest_platform_marker_exclusion(package, python_version, platform_key, li
         "marker": f'sys_platform == "{marker_platform}"',
         "source": "platform_marker_suggestion",
     }
-
-
-def _live_pypi_fallback(package, python_version, platform, live_check_fn, spec):
-    """Pick a version straight from PyPI's real release list, no ML involved."""
-    if live_check_fn is None:
-        return None
-
-    import live_verify
-    from packaging.version import Version, InvalidVersion
-
-    info = live_verify.check_package_exists(package)
-    if not info.get("exists"):
-        return None
-
-    def _parse(v):
-        try:
-            return Version(v)
-        except InvalidVersion:
-            return None
-
-    ranked = []
-    for v in info.get("all_versions", []):
-        pv = _parse(v)
-        if pv is None or pv.is_prerelease or pv.is_devrelease:
-            continue
-        if spec is not None:
-            try:
-                if not spec.contains(v, prereleases=True):
-                    continue
-            except Exception:
-                continue
-        ranked.append((pv, v))
-    ranked.sort(key=lambda x: x[0], reverse=True)
-
-    for _, v in ranked[:8]:  # only probe live wheel availability for the newest handful
-        live = live_check_fn(package, v, platform, python_version)
-        if live.get("wheel_available") or live.get("sdist_available"):
-            return {"version": v, "is_compatible": True, "live_verified": True, "source": "live_pypi_fallback"}
-    return None

@@ -28,6 +28,11 @@ def no_network(monkeypatch):
         return {"exists": True, "requires_dist": requires}
 
     monkeypatch.setattr(dependency_conflicts, "check_version_exists", metadata)
+    monkeypatch.setattr("live_verify.list_releases", lambda *args: releases("2.0.0", "3.0.0", "3.1.0"))
+
+
+def releases(*versions):
+    return [{"version": v, "wheel": True, "sdist": True} for v in versions], set(versions)
 
 
 def wheels(**overrides):
@@ -49,8 +54,8 @@ def check(code, model=None):
 def test_conflict_is_applied_even_when_the_metadata_capitalises_the_name(monkeypatch):
     monkeypatch.setattr(validate.live_verify, "check_platform_wheel", wheels())
     result, reply = check("pip install flask==3.0.0 werkzeug==2.0.0")
-    assert result["corrected_code"] == "pip install flask==3.0.0 werkzeug==3.1.0"
-    assert "werkzeug==3.1.0" in reply and "no changes needed" not in reply
+    assert result["corrected_code"] == "pip install flask==3.0.0 werkzeug==3.0.0"
+    assert "werkzeug==3.0.0" in reply and "no changes needed" not in reply
 
 
 def test_a_package_that_does_not_exist_is_not_called_compatible(monkeypatch):

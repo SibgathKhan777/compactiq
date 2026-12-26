@@ -28,6 +28,10 @@ import re
 import urllib.request
 import urllib.error
 
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
+from packaging.utils import InvalidWheelFilename, parse_wheel_filename
+from packaging.version import InvalidVersion, Version
+
 PYPI_JSON_URL = "https://pypi.org/pypi/{package}/json"
 PYPI_VERSION_JSON_URL = "https://pypi.org/pypi/{package}/{version}/json"
 
@@ -80,7 +84,76 @@ def check_version_exists(package, version):
         {"filename": f["filename"], "packagetype": f["packagetype"]}
         for f in data.get("urls", [])
     ]
-    return {"exists": True, "files": files, "requires_dist": data["info"].get("requires_dist") or []}
+    return {"exists": True, "files": files, "requires_dist": data["info"].get("requires_dist") or [],
+            "requires_python": data["info"].get("requires_python")}
+
+
+def python_allowed(requires_python, python_version):
+    """Does a release's Requires-Python admit this Python minor version?"""
+    if not requires_python:
+        return True
+    try:
+        return SpecifierSet(requires_python).contains(f"{python_version}.99")
+    except InvalidSpecifier:
+        return True
+
+
+def _interpreter_fits(interpreter, abi, python_version):
+    major, minor = (int(part) for part in python_version.split(".")[:2])
+    kind, digits = interpreter[:2], interpreter[2:]
+    if not digits.isdigit() or int(digits[0]) != major:
+        return False
+    wheel_minor = int(digits[1:]) if len(digits) > 1 else None
+    if kind == "py":
+        return abi == "none" and (wheel_minor is None or wheel_minor <= minor)
+    if kind != "cp" or wheel_minor is None:
+        return False
+    if abi == "abi3":
+        # Stable-ABI wheels built for an older CPython run on every newer one.
+        return wheel_minor <= minor
+    return wheel_minor == minor and abi in (f"cp{major}{minor}", f"cp{major}{minor}m", "none")
+
+
+def wheel_fits(filename, platform_key, python_version):
+    """Can pip install this wheel file on this platform and Python?"""
+    try:
+        tags = parse_wheel_filename(filename)[3]
+    except (InvalidWheelFilename, InvalidVersion):
+        return False
+    patterns = _PLATFORM_TAG_PATTERNS.get(platform_key, [])
+    return any(
+        _interpreter_fits(tag.interpreter, tag.abi, python_version)
+        and (tag.platform == "any" or not patterns or any(re.search(p, tag.platform) for p in patterns))
+        for tag in tags
+    )
+
+
+def list_releases(package, platform_key, python_version):
+    """
+    Returns (releases, published) from one PyPI request, or None if the package
+    is missing or PyPI can't be reached. `releases` lists the stable versions
+    that admit this Python, as {"version", "wheel", "sdist"}; `published` is
+    every version string that exists.
+    """
+    data, err = _fetch_json(PYPI_JSON_URL.format(package=package))
+    if err:
+        return None
+    releases = []
+    for text, files in data.get("releases", {}).items():
+        files = [f for f in files if not f.get("yanked")
+                 and python_allowed(f.get("requires_python"), python_version)]
+        try:
+            if not files or Version(text).is_prerelease:
+                continue
+        except InvalidVersion:
+            continue
+        releases.append({
+            "version": text,
+            "wheel": any(f["filename"].endswith(".whl")
+                         and wheel_fits(f["filename"], platform_key, python_version) for f in files),
+            "sdist": any(f.get("packagetype") == "sdist" for f in files),
+        })
+    return releases, set(data.get("releases", {}))
 
 
 def check_platform_wheel(package, version, platform_key, python_version):
@@ -93,25 +166,21 @@ def check_platform_wheel(package, version, platform_key, python_version):
     if not version_info["exists"]:
         return {"wheel_available": False, "sdist_available": False, **version_info}
 
-    py_tag_short = "cp" + python_version.replace(".", "")
-    platform_patterns = _PLATFORM_TAG_PATTERNS.get(platform_key, [])
+    requires_python = version_info.get("requires_python")
+    if not python_allowed(requires_python, python_version):
+        return {
+            "exists": True, "wheel_available": False, "sdist_available": False,
+            "matching_wheels": [], "requires_python_excludes": requires_python,
+            "requires_dist": version_info["requires_dist"],
+        }
 
     matching_wheels = []
     has_sdist = False
     for f in version_info["files"]:
-        name = f["filename"]
         if f["packagetype"] == "sdist":
             has_sdist = True
-            continue
-        if not name.endswith(".whl"):
-            continue
-        py_ok = (py_tag_short in name) or ("py3-none" in name) or ("py2.py3-none" in name)
-        # A "-any.whl" wheel is platform-independent (pure Python) -- it satisfies
-        # every platform_key, not just ones matching a specific OS/arch pattern.
-        is_universal = name.endswith("-any.whl")
-        plat_ok = is_universal or (any(re.search(p, name) for p in platform_patterns) if platform_patterns else True)
-        if py_ok and plat_ok:
-            matching_wheels.append(name)
+        elif f["filename"].endswith(".whl") and wheel_fits(f["filename"], platform_key, python_version):
+            matching_wheels.append(f["filename"])
 
     return {
         "exists": True,
